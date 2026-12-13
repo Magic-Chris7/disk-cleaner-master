@@ -1,0 +1,14 @@
+# 构建产物
+*.exe
+src/build/
+src/dist/
+src/.tmp/
+src/__pycache__/
+*.pyc
+*.pyo
+*.bak
+
+# 内部记录与截图
+.workbuddy/
+.screenshots/
+History/
