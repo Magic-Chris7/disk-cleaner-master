@@ -19,9 +19,7 @@ Windows 磁盘清理工具，Python + PyQt5 写的图形界面。
 
 - 不碰系统目录：`Windows`、`Program Files`、`Program Files (x86)`、`ProgramData\Microsoft`
 - 不碰桌面、文档、图片、音乐、视频等个人资料目录
-- Steam / CS 保护：`steamapps\common`、`steamapps\workshop`、Steam `userdata` 和 `config` 不会进入任何删除清单，也无法通过删除接口删除
 - `Windows\Installer`、`DriverStore`、`WinSxS` 不会被直接删除
-- Steam 只清客户端缓存：`appcache`、`logs`、`steamapps\downloading`、`steamapps\shadercache`
 - 删除前会做路径安全检查，命中危险目录直接拒绝
 - 下载目录里的安装包、各软件更新器里的安装包默认不勾选，避免误删便携软件
 
