@@ -7,22 +7,8 @@ src/__pycache__/
 *.pyc
 *.pyo
 *.bak
+*.tmp
 
 # 内部记录与截图
-.workbuddy/
 .screenshots/
 History/
-
-# AI 工具临时目录
-.trae/
-.claude/
-.cursor/
-.codex/
-.windsurf/
-.continue/
-.aider*
-.copilot/
-.gemini/
-.qwen/
-.deepseek/
-*.tmp
