@@ -36,4 +36,4 @@ pyinstaller "磁盘清理大师_v3.2正式.spec"
 
 ## 协议
 
-MIT，见 [LICENSE](LICENSE)。历史版本见 Releases。
+GNU GPL v3，见 [LICENSE](LICENSE)。历史版本见 Releases。
