@@ -34,6 +34,10 @@ cd src
 pyinstaller "磁盘清理大师_v3.2正式.spec"
 ```
 
+## 赞助
+
+如果这个项目对你有帮助，欢迎通过 [爱发电](https://ifdian.net/a/Magic_Chris) 支持作者：https://ifdian.net/a/Magic_Chris
+
 ## 协议
 
 GNU GPL v3，见 [LICENSE](LICENSE)。历史版本见 Releases。
