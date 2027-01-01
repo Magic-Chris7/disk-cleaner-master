@@ -2301,10 +2301,10 @@ def _system_memory_command(cmd):
     return _nt_set_system_information(_SYSINFO_MEMORY_LIST, c, ctypes.sizeof(c))
 
 
-def _purge_standby_list():
+def _purge_standby_list(do_low=True, do_full=True):
     """清空待机列表：先低优先级，再全量，尽量多还一点。"""
-    low = _system_memory_command(_MEMCMD_PURGE_LOW_STANDBY_LIST)
-    full = _system_memory_command(_MEMCMD_PURGE_STANDBY_LIST)
+    low = _system_memory_command(_MEMCMD_PURGE_LOW_STANDBY_LIST) if do_low else False
+    full = _system_memory_command(_MEMCMD_PURGE_STANDBY_LIST) if do_full else False
     return bool(low or full)
 
 
@@ -2465,7 +2465,8 @@ _MEM_SKIP = {"system", "system idle process", "registry", "memory compression",
 
 def clean_memory(on_progress=None, should_stop=None,
                  do_standby=True, do_filecache=True, skip_self=True,
-                 do_processes=True, do_modified=True, do_volume=True,
+                 do_processes=True, do_sysws=True, do_modified=True,
+                 do_volume=True, do_low_standby=True,
                  do_registry=True, do_combine=True) -> MemResult:
     """
     清理物理内存占用（极限模式）：
@@ -2521,7 +2522,7 @@ def clean_memory(on_progress=None, should_stop=None,
         finally:
             k32.CloseHandle(ctypes.c_void_p(h))
 
-    if not stop():
+    if do_sysws and not stop():
         prog(62, "交还系统级工作集…")
         res.sysws = _empty_all_working_sets()
     if do_filecache and not stop():
@@ -2533,9 +2534,9 @@ def clean_memory(on_progress=None, should_stop=None,
     if do_modified and not stop():
         prog(80, "刷新修改页缓存…")
         res.modified = _flush_modified_list()
-    if do_standby and not stop():
+    if (do_standby or do_low_standby) and not stop():
         prog(86, "清空系统待机缓存…")
-        res.standby = _purge_standby_list()
+        res.standby = _purge_standby_list(do_low=do_low_standby, do_full=do_standby)
     if do_registry and not stop():
         prog(91, "刷新注册表缓存…")
         res.registry = _flush_registry_cache()

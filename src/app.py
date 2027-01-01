@@ -8,14 +8,17 @@ import os
 import re
 import sys
 import time
+import json
 import html as htmlmod
 import ctypes
 
 from PyQt5.QtCore import (Qt, QThread, pyqtSignal, QSize, QTimer, QPropertyAnimation,
-                          QEasingCurve, QRectF, QRect, QPoint, QPointF, QVariantAnimation)
+                          QEasingCurve, QRectF, QRect, QPoint, QPointF, QVariantAnimation,
+                          QUrl)
 from PyQt5.QtGui import (QColor, QFont, QIcon, QPixmap, QPainter, QPen, QBrush,
                          QFontDatabase, QFontMetrics, QPainterPath, QPalette,
-                         QLinearGradient, QRadialGradient, QGuiApplication)
+                         QLinearGradient, QRadialGradient, QGuiApplication,
+                         QDesktopServices, QKeySequence)
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
                              QLabel, QPushButton, QFrame, QStackedWidget, QTableWidget,
                              QTableWidgetItem, QHeaderView, QAbstractItemView, QProgressBar,
@@ -23,15 +26,17 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
                              QScrollArea, QSizePolicy, QButtonGroup, QTextBrowser,
                              QSystemTrayIcon, QMenu, QAction, QGridLayout, QSpacerItem,
                              QLayout, QDialog, QToolTip, QGraphicsOpacityEffect,
-                             QStyle, QProxyStyle, QStyleFactory)
+                             QStyle, QProxyStyle, QStyleFactory,
+                             QSpinBox, QKeySequenceEdit)
 
 import engine
 import i18n
 from engine import fmt_size, fmt_num
 
 APP_NAME = "磁盘清理大师"
-APP_VER = "3.3"
-APP_AUTHOR = "Magic_Chris的大肥鱼"
+APP_VER = "3.4"
+APP_AUTHOR = "Magic_Chris"
+GITHUB_URL = "https://github.com/Magic-Chris7"
 T_START = time.time()
 TB_H = 36                     # 自绘标题栏高度
 # 完整界面的目标尺寸：约 1K（1080p 屏上铺满，更高的屏也不会大得离谱）
@@ -124,6 +129,14 @@ QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                      stop:0 #6FA8FF, stop:1 #7E7BFF); border-radius: 5px; }
 
 QCheckBox { color: %(dim)s; font-size: 12px; spacing: 8px; }
+QSpinBox, QKeySequenceEdit { background: #111821; border: 1px solid #2A3542; border-radius: 8px;
+                             padding: 3px 8px; color: %(fg)s; font-size: 12px; min-height: 24px; }
+QSpinBox:focus, QKeySequenceEdit:focus { border-color: %(acc)s; }
+QSpinBox::up-button, QSpinBox::down-button { width: 16px; background: #1B2430; border: none; }
+QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: #253244; }
+QPushButton#ghpill { background: #16233A; border: 1px solid #2C4A70; border-radius: 10px;
+                     color: #F5C542; padding: 0px 8px; font-size: 12px; font-weight: 600; }
+QPushButton#ghpill:hover { background: #1E3150; border-color: #4C8DFF; color: #FFD75E; }
 
 QScrollBar:vertical { background: transparent; width: 11px; margin: 0; }
 QScrollBar::handle:vertical { background: #2C3746; border-radius: 5.5px; min-height: 30px; }
@@ -159,6 +172,91 @@ QProgressBar#thin::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                           stop:0 #6FA8FF, stop:1 #7E7BFF); border-radius: 3px; }
 """ % dict(bg=C_BG, bg2=C_BG2, card=C_CARD, line=C_LINE, fg=C_FG, dim=C_DIM,
            mut=C_MUT, acc=C_ACC, t1=C_T1, t2=C_T2, t3=C_T3, font="@FONT@")
+
+
+# ======================================================================
+#  内存管理设置 / 全局快捷键 / 外部链接
+# ======================================================================
+MEM_CFG_DEFAULT = {
+    "auto_pct_on": True,
+    "auto_pct": 90,
+    "auto_interval_on": True,
+    "auto_interval_min": 15,
+    "hotkey_on": False,
+    "hotkey": "Ctrl+F1",
+}
+WM_HOTKEY = 0x0312
+HOTKEY_ID = 0x4D43
+MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x8, 0x4000
+
+
+class _MSG(ctypes.Structure):
+    _fields_ = [
+        ("hwnd", ctypes.c_void_p),
+        ("message", ctypes.c_uint),
+        ("wParam", ctypes.c_size_t),
+        ("lParam", ctypes.c_ssize_t),
+        ("time", ctypes.c_uint),
+        ("pt_x", ctypes.c_long),
+        ("pt_y", ctypes.c_long),
+    ]
+
+
+def mem_cfg_path():
+    base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    return os.path.join(base, "DiskCleanMaster", "settings.json")
+
+
+def open_github():
+    try:
+        QDesktopServices.openUrl(QUrl(GITHUB_URL))
+    except Exception:
+        pass
+
+
+def parse_hotkey(qs):
+    """把 QKeySequence 转成 RegisterHotKey 的 (modifiers, vk)；不支持返回 None。"""
+    try:
+        if qs.isEmpty():
+            return None
+        combo = int(qs[0])
+        mods = 0
+        if combo & 0x02000000:
+            mods |= MOD_SHIFT
+        if combo & 0x04000000:
+            mods |= MOD_CONTROL
+        if combo & 0x08000000:
+            mods |= MOD_ALT
+        if combo & 0x10000000:
+            mods |= MOD_WIN
+        key = combo & 0x01FFFFFF
+        vk = 0
+        if 0x41 <= key <= 0x5A or 0x30 <= key <= 0x39:
+            vk = key
+        elif int(Qt.Key_F1) <= key <= int(Qt.Key_F24):
+            vk = 0x70 + (key - int(Qt.Key_F1))  # F1..F24
+        else:
+            special = {
+                int(Qt.Key_Space): 0x20,
+                int(Qt.Key_Home): 0x24,
+                int(Qt.Key_End): 0x23,
+                int(Qt.Key_Insert): 0x2D,
+                int(Qt.Key_Delete): 0x2E,
+                int(Qt.Key_PageUp): 0x21,
+                int(Qt.Key_PageDown): 0x22,
+                int(Qt.Key_Left): 0x25,
+                int(Qt.Key_Up): 0x26,
+                int(Qt.Key_Right): 0x27,
+                int(Qt.Key_Down): 0x28,
+            }
+            vk = special.get(key, 0)
+        if not vk:
+            return None
+        if not mods and not (0x70 <= vk <= 0x87):
+            return None
+        return (mods | MOD_NOREPEAT), vk
+    except Exception:
+        return None
 
 
 # ======================================================================
@@ -1282,10 +1380,17 @@ class TitleBar(QWidget):
 
         lay.addStretch(1)
 
-        # 主窗口把「收起·展开」插到这里
+        # 主窗口把「收起·展开」和 GitHub 胶囊插到这里
         self.slot = QHBoxLayout()
         self.slot.setSpacing(6)
         lay.addLayout(self.slot)
+
+        self.btn_gh = QPushButton("♥")
+        self.btn_gh.setObjectName("ghpill")
+        self.btn_gh.setFixedSize(30, 21)
+        self.btn_gh.setCursor(Qt.PointingHandCursor)
+        self.btn_gh.setToolTip("打开作者的 GitHub 主页")
+        self.btn_gh.clicked.connect(open_github)
 
         # 语言切换胶囊（替代原来的权限徽标）
         self.lang = LangCapsule()
@@ -1490,13 +1595,14 @@ class CleanWorker(QThread):
 
 
 class MemWorker(QThread):
-    """清空进程工作集 + 待机列表，独立线程避免界面卡顿。"""
+    """按勾选的区域清理物理内存，独立线程避免界面卡顿。"""
     progress = pyqtSignal(int, str)
     finished_ok = pyqtSignal(object)
 
-    def __init__(self):
+    def __init__(self, options=None):
         super().__init__()
         self._stop = False
+        self.options = dict(options or {})
 
     def stop(self):
         self._stop = True
@@ -1505,7 +1611,8 @@ class MemWorker(QThread):
         try:
             r = engine.clean_memory(
                 on_progress=lambda p, t: self.progress.emit(int(p), t),
-                should_stop=lambda: self._stop)
+                should_stop=lambda: self._stop,
+                **self.options)
             self.finished_ok.emit(r)
         except Exception:
             import traceback
@@ -2876,6 +2983,101 @@ class TextDialog(RoundedDialog):
         return self.edit.text()
 
 
+class MemCleanDialog(RoundedDialog):
+    """清理内存前选择要清理的区域；默认全部勾选。"""
+
+    REGIONS = [
+        ("do_working", "工作集"),
+        ("do_filecache", "系统文件缓存"),
+        ("do_modified", "已修改页面列表"),
+        ("do_standby", "备用列表"),
+        ("do_low_standby", "备用列表（无优先级）"),
+        ("do_volume", "卷缓存（已修改文件缓存）"),
+        ("do_registry", "注册表缓存（Win8.1+）"),
+        ("do_combine", "合并内存列表（Win10+）"),
+    ]
+
+    def __init__(self, parent, total, avail, load):
+        super().__init__(parent)
+        self.setFixedWidth(440)
+        self._checks = {}
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 16, 22, 16)
+        lay.setSpacing(11)
+
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        title = QLabel("清理内存")
+        title.setStyleSheet("font-size:14px;font-weight:600;")
+        head.addWidget(title, 1)
+        btn_close = QPushButton("✕")
+        btn_close.setObjectName("winbtn")
+        btn_close.setFixedSize(26, 26)
+        btn_close.setCursor(Qt.PointingHandCursor)
+        btn_close.setToolTip("关闭")
+        btn_close.clicked.connect(self.reject)
+        head.addWidget(btn_close)
+        lay.addLayout(head)
+
+        info = QLabel("当前占用 <b>%d%%</b> · 可用 <b>%s</b> / 共 %s"
+                      % (load, fmt_size(avail), fmt_size(total)))
+        info.setObjectName("dim")
+        lay.addWidget(info)
+
+        sect = QLabel("要清理的内存区域：")
+        sect.setStyleSheet("font-size:12.5px;font-weight:500;")
+        lay.addWidget(sect)
+
+        card = QFrame()
+        card.setObjectName("card")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(13, 9, 13, 9)
+        cl.setSpacing(7)
+        for key, label in self.REGIONS:
+            cb = QCheckBox(label)
+            cb.setChecked(True)
+            cb.setCursor(Qt.PointingHandCursor)
+            self._checks[key] = cb
+            cl.addWidget(cb)
+        lay.addWidget(card)
+
+        hint = QLabel("默认全部勾选；取消勾选可跳过对应阶段。不会关闭任何程序、不会丢失数据。")
+        hint.setObjectName("dim")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+
+        row = QHBoxLayout()
+        row.setSpacing(9)
+        row.addStretch(1)
+        cancel = QPushButton("取消")
+        cancel.setFixedWidth(76)
+        cancel.clicked.connect(self.reject)
+        ok = QPushButton("立即清理")
+        ok.setObjectName("primary")
+        ok.setFixedWidth(96)
+        ok.clicked.connect(self.accept)
+        row.addWidget(cancel)
+        row.addWidget(ok)
+        lay.addLayout(row)
+        i18n.sweep(self)
+
+    def options(self):
+        def on(k):
+            return self._checks[k].isChecked()
+        work = on("do_working")
+        return {
+            "do_processes": work,
+            "do_sysws": work,
+            "do_filecache": on("do_filecache"),
+            "do_modified": on("do_modified"),
+            "do_standby": on("do_standby"),
+            "do_low_standby": on("do_low_standby"),
+            "do_volume": on("do_volume"),
+            "do_registry": on("do_registry"),
+            "do_combine": on("do_combine"),
+        }
+
+
 # ======================================================================
 #  主窗口
 # ======================================================================
@@ -2887,6 +3089,12 @@ class MainWindow(QMainWindow):
         self.cleaner = None
         self.mem_worker = None
         self.dup_worker = None
+        self._mem_cfg = dict(MEM_CFG_DEFAULT)
+        self._mem_last_clean = time.time()
+        self._hotkey_registered = False
+        self._mem_silent = False
+        self._mem_auto = False
+        self._load_mem_cfg()
         self.sel_targets = []
         self.dup_selected = []
         # 重复文件是独立扫描：和主扫描互不影响
@@ -2897,7 +3105,6 @@ class MainWindow(QMainWindow):
         # 磁盘工具：后台命令线程 + 各页的缓存数据
         self._tool = None
         self._defrag_rows = []
-        self._part_rows = []
         self._health_data = []
         self._loaded = set()
         # 启动时绝不自动扫盘：只有用户点「开始扫描」才遍历磁盘
@@ -2994,9 +3201,9 @@ class MainWindow(QMainWindow):
         outer.addLayout(self._build_header())
         outer.addLayout(self._build_stats())
 
-        # 大文件之后是四页磁盘工具，最后才是智能分析
+        # 大文件之后是四页工具，最后才是智能分析
         self.nav = NavBar(["概览", "可清理项", "重复文件", "大文件",
-                           "碎片整理", "分区管理", "磁盘健康", "深度清理", "智能分析"])
+                           "碎片整理", "内存管理", "磁盘健康", "深度清理", "智能分析"])
         self.nav.changed.connect(self._switch_page)
         outer.addWidget(self.nav)
 
@@ -3006,7 +3213,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._page_dups())
         self.stack.addWidget(self._page_big())
         self.stack.addWidget(self._page_defrag())
-        self.stack.addWidget(self._page_parts())
+        self.stack.addWidget(self._page_memmanage())
         self.stack.addWidget(self._page_health())
         self.stack.addWidget(self._page_deep())
         self.stack.addWidget(self._page_insight())
@@ -3027,6 +3234,7 @@ class MainWindow(QMainWindow):
         self.btn_compact.clicked.connect(lambda: self.set_compact(not self.is_compact))
         self.btn_mini = self.btn_compact          # 旧名字保留，别处还在引用
         self.titlebar.slot.addWidget(self.btn_compact)
+        self.titlebar.slot.addWidget(self.titlebar.btn_gh)
 
         # 操作行：扫描范围 + 勾选 + 按钮，窄窗口自动换行
         self.picker = DrivePicker()
@@ -3242,6 +3450,14 @@ class MainWindow(QMainWindow):
             pass
         try:
             self.mn_mem.refresh()
+        except Exception:
+            pass
+        try:
+            self._refresh_mem_page()
+        except Exception:
+            pass
+        try:
+            self._check_auto_mem_clean()
         except Exception:
             pass
 
@@ -3966,180 +4182,371 @@ class MainWindow(QMainWindow):
         self.btn_df_run.setEnabled(not on)
         self.btn_df_stop.setVisible(on)
 
-    # ---------------- 分区管理 ----------------
-    def _page_parts(self):
+    # ---------------- 内存管理 ----------------
+    def _page_memmanage(self):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(9)
+        lay.setSpacing(10)
 
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
-        self.lbl_parts = ElideLabel("只读展示分区结构；能改的只有盘符和卷标")
-        self.lbl_parts.setObjectName("dim")
-        bar.addWidget(self.lbl_parts, 1)
+        # 实时内存占用
+        top = QFrame()
+        top.setObjectName("card")
+        tl = QVBoxLayout(top)
+        tl.setContentsMargins(16, 12, 16, 12)
+        tl.setSpacing(8)
+        h = QHBoxLayout()
+        h.setSpacing(8)
+        k = QLabel("物理内存")
+        k.setObjectName("sectT")
+        h.addWidget(k)
+        h.addStretch(1)
+        self.mm_pct = QLabel("—")
+        self.mm_pct.setStyleSheet("color:%s;font-size:13px;font-weight:600;" % C_FG)
+        h.addWidget(self.mm_pct)
+        tl.addLayout(h)
+        self.mm_bar = SmoothBar(self, height=9, color=C_ACC, track="#1B2230", radius=4.5)
+        self.mm_bar.setRange(0, 1000)
+        tl.addWidget(self.mm_bar)
+        self.mm_detail = QLabel("—")
+        self.mm_detail.setObjectName("dim")
+        tl.addWidget(self.mm_detail)
+        lay.addWidget(top)
 
-        self.btn_pt_refresh = QPushButton("刷新")
-        self.btn_pt_refresh.setFixedWidth(64)
-        self.btn_pt_refresh.clicked.connect(self._load_parts)
-        bar.addWidget(self.btn_pt_refresh)
-        self.btn_pt_label = QPushButton("改卷标")
-        self.btn_pt_label.clicked.connect(self.on_part_label)
-        bar.addWidget(self.btn_pt_label)
-        self.btn_pt_letter = QPushButton("改盘符")
-        self.btn_pt_letter.clicked.connect(self.on_part_letter)
-        bar.addWidget(self.btn_pt_letter)
-        self.btn_pt_open = QPushButton("打开")
-        self.btn_pt_open.setFixedWidth(60)
-        self.btn_pt_open.clicked.connect(self.on_part_open)
-        bar.addWidget(self.btn_pt_open)
-        lay.addLayout(bar)
+        # 自动清理
+        auto = QFrame()
+        auto.setObjectName("card")
+        al = QVBoxLayout(auto)
+        al.setContentsMargins(16, 12, 16, 14)
+        al.setSpacing(10)
+        at = QLabel("自动清理")
+        at.setObjectName("sectT")
+        al.addWidget(at)
 
-        self.part_strip = PartStrip()
-        lay.addWidget(self.part_strip)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
+        grid.setColumnStretch(0, 1)
+        self.mm_auto_pct_cb = QCheckBox("内存占用超过以下值时清理：")
+        grid.addWidget(self.mm_auto_pct_cb, 0, 0)
+        self.mm_auto_pct_spin = QSpinBox()
+        self.mm_auto_pct_spin.setRange(1, 100)
+        self.mm_auto_pct_spin.setSuffix(" %")
+        self.mm_auto_pct_spin.setFixedWidth(92)
+        self.mm_auto_pct_spin.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        grid.addWidget(self.mm_auto_pct_spin, 0, 1)
+        self.mm_min_lbl = QLabel("分钟")
+        self.mm_min_lbl.setObjectName("dim")
+        self.mm_min_lbl.setFixedWidth(34)
+        grid.addWidget(self.mm_min_lbl, 1, 2)
 
-        self.part_table = make_table(
-            ["", "磁盘", "分区", "盘符", "卷标", "文件系统", "容量", "已用", "类型"],
-            [34, 56, 56, 56, 118, 82, 94, 94])
-        lay.addWidget(self.part_table, 1)
+        self.mm_auto_interval_cb = QCheckBox("每隔指定时间清理：")
+        grid.addWidget(self.mm_auto_interval_cb, 1, 0)
+        self.mm_auto_interval_spin = QSpinBox()
+        self.mm_auto_interval_spin.setRange(1, 1440)
+        self.mm_auto_interval_spin.setFixedWidth(92)
+        self.mm_auto_interval_spin.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        grid.addWidget(self.mm_auto_interval_spin, 1, 1)
+        al.addLayout(grid)
+
+        self.mm_auto_hint = QLabel("满足条件时在后台自动清理，不弹窗打扰；两次清理至少间隔 30 秒。")
+        self.mm_auto_hint.setObjectName("dim")
+        self.mm_auto_hint.setWordWrap(True)
+        al.addWidget(self.mm_auto_hint)
+        lay.addWidget(auto)
+
+        # 全局快捷键
+        hk = QFrame()
+        hk.setObjectName("card")
+        hl = QVBoxLayout(hk)
+        hl.setContentsMargins(16, 12, 16, 14)
+        hl.setSpacing(10)
+        ht = QLabel("全局快捷键")
+        ht.setObjectName("sectT")
+        hl.addWidget(ht)
+
+        hrow = QHBoxLayout()
+        hrow.setSpacing(10)
+        self.mm_hotkey_cb = QCheckBox("清理内存：")
+        hrow.addWidget(self.mm_hotkey_cb)
+        hrow.addStretch(1)
+        self.mm_hotkey_edit = QKeySequenceEdit(QKeySequence("Ctrl+F1"))
+        try:
+            self.mm_hotkey_edit.setMaximumSequenceLength(1)
+        except Exception:
+            pass
+        self.mm_hotkey_edit.setFixedWidth(150)
+        hrow.addWidget(self.mm_hotkey_edit)
+        hl.addLayout(hrow)
+
+        self.mm_hotkey_hint = QLabel("勾选后可在任何窗口按下组合键清理内存")
+        self.mm_hotkey_hint.setObjectName("dim")
+        self.mm_hotkey_hint.setWordWrap(True)
+        hl.addWidget(self.mm_hotkey_hint)
+        lay.addWidget(hk)
+
+        brow = QHBoxLayout()
+        brow.addStretch(1)
+        self.mm_clean_btn = QPushButton("立即清理…")
+        self.mm_clean_btn.setObjectName("primary")
+        self.mm_clean_btn.setCursor(Qt.PointingHandCursor)
+        self.mm_clean_btn.clicked.connect(self.on_mem_clicked)
+        brow.addWidget(self.mm_clean_btn)
+        lay.addLayout(brow)
+        lay.addStretch(1)
+
+        # 初始值（先阻断信号，避免加载时触发保存/注册）
+        cfg = self._mem_cfg
+        for wd in (self.mm_auto_pct_cb, self.mm_auto_interval_cb, self.mm_hotkey_cb):
+            wd.blockSignals(True)
+        self.mm_auto_pct_cb.setChecked(bool(cfg.get("auto_pct_on", True)))
+        self.mm_auto_pct_spin.blockSignals(True)
+        self.mm_auto_pct_spin.setValue(int(cfg.get("auto_pct", 90)))
+        self.mm_auto_pct_spin.blockSignals(False)
+        self.mm_auto_interval_cb.setChecked(bool(cfg.get("auto_interval_on", True)))
+        self.mm_auto_interval_spin.blockSignals(True)
+        self.mm_auto_interval_spin.setValue(int(cfg.get("auto_interval_min", 15)))
+        self.mm_auto_interval_spin.blockSignals(False)
+        self.mm_hotkey_cb.setChecked(bool(cfg.get("hotkey_on", False)))
+        self.mm_hotkey_edit.blockSignals(True)
+        self.mm_hotkey_edit.setKeySequence(QKeySequence(str(cfg.get("hotkey", "Ctrl+F1"))))
+        self.mm_hotkey_edit.blockSignals(False)
+        for wd in (self.mm_auto_pct_cb, self.mm_auto_interval_cb, self.mm_hotkey_cb):
+            wd.blockSignals(False)
+
+        self.mm_auto_pct_cb.toggled.connect(self._on_mem_cfg_changed)
+        self.mm_auto_pct_spin.valueChanged.connect(self._on_mem_cfg_changed)
+        self.mm_auto_interval_cb.toggled.connect(self._on_mem_cfg_changed)
+        self.mm_auto_interval_spin.valueChanged.connect(self._on_mem_cfg_changed)
+        self.mm_hotkey_cb.toggled.connect(self._on_hotkey_changed)
+        self.mm_hotkey_edit.editingFinished.connect(self._on_hotkey_changed)
+
+        self._refresh_mem_page()
+        QTimer.singleShot(0, lambda: self._apply_hotkey_registration(False))
         return w
 
-    def _load_parts(self, silent=False):
-        if self._tool_busy():
-            return
-        self.lbl_parts.setText("正在读取分区表…")
+    def _load_mem_cfg(self):
+        cfg = dict(MEM_CFG_DEFAULT)
+        try:
+            path = mem_cfg_path()
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    if isinstance(data.get("auto_pct_on"), bool):
+                        cfg["auto_pct_on"] = data["auto_pct_on"]
+                    if isinstance(data.get("auto_interval_on"), bool):
+                        cfg["auto_interval_on"] = data["auto_interval_on"]
+                    if isinstance(data.get("hotkey_on"), bool):
+                        cfg["hotkey_on"] = data["hotkey_on"]
+                    try:
+                        cfg["auto_pct"] = max(1, min(100, int(data.get("auto_pct", cfg["auto_pct"]))))
+                    except Exception:
+                        pass
+                    try:
+                        cfg["auto_interval_min"] = max(1, min(1440, int(data.get("auto_interval_min", cfg["auto_interval_min"]))))
+                    except Exception:
+                        pass
+                    if isinstance(data.get("hotkey"), str) and data["hotkey"]:
+                        cfg["hotkey"] = data["hotkey"]
+        except Exception:
+            pass
+        self._mem_cfg = cfg
 
-        def job(emit, stop):
-            return engine.partition_layout()
+    def _save_mem_cfg(self):
+        try:
+            path = mem_cfg_path()
+            d = os.path.dirname(path)
+            if d and not os.path.isdir(d):
+                os.makedirs(d)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(self._mem_cfg, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
 
-        self._tool = ToolWorker(job, self)
-        self._tool.done.connect(self._on_parts_loaded)
-        self._tool.start()
+    def _on_mem_cfg_changed(self, *args):
+        try:
+            self._mem_cfg["auto_pct_on"] = bool(self.mm_auto_pct_cb.isChecked())
+            self._mem_cfg["auto_pct"] = int(self.mm_auto_pct_spin.value())
+            self._mem_cfg["auto_interval_on"] = bool(self.mm_auto_interval_cb.isChecked())
+            self._mem_cfg["auto_interval_min"] = int(self.mm_auto_interval_spin.value())
+            self._save_mem_cfg()
+        except Exception:
+            pass
 
-    def _on_parts_loaded(self, rows):
-        self._part_rows = rows or []
-        self._fill_parts()
+    def _on_hotkey_changed(self, *args):
+        try:
+            self._mem_cfg["hotkey_on"] = bool(self.mm_hotkey_cb.isChecked())
+            self._mem_cfg["hotkey"] = self.mm_hotkey_edit.keySequence().toString()
+            self._save_mem_cfg()
+        except Exception:
+            pass
+        self._apply_hotkey_registration(True)
 
-    def _fill_parts(self):
-        rows = getattr(self, "_part_rows", [])
-        t = self.part_table
-        t.blockSignals(True)
-        t.setRowCount(len(rows))
-        for i, p in enumerate(rows):
-            chk = QTableWidgetItem()
-            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
-            chk.setCheckState(Qt.Unchecked)
-            t.setItem(i, 0, chk)
-            d = QTableWidgetItem("磁盘 %d" % (p["disk"] + 1))
-            d.setForeground(QColor(C_DIM))
-            t.setItem(i, 1, d)
-            t.setItem(i, 2, QTableWidgetItem(str(p["num"])))
-            letter = (p["letter"] or "").strip().strip("\x00")
-            lt = QTableWidgetItem(drive_text([letter]) if letter else "—")
-            lt.setData(Qt.UserRole, letter)
-            if letter:
-                lt.setForeground(QColor(C_ACC))
-            t.setItem(i, 3, lt)
-            t.setItem(i, 4, QTableWidgetItem(p["label"] or "—"))
-            t.setItem(i, 5, QTableWidgetItem(p["fs"] or "—"))
-            t.setItem(i, 6, QTableWidgetItem(fmt_size(p["size"])))
-            if p["free"] is None:
-                used = QTableWidgetItem("—")
-            else:
-                used = QTableWidgetItem(fmt_size(p["size"] - p["free"]))
-            used.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            t.setItem(i, 7, used)
-            kind = p["type"] or "—"
-            kt = QTableWidgetItem(kind)
-            kt.setForeground(QColor(C_T2 if p["num"] <= 2 and not p["letter"] else C_DIM))
-            t.setItem(i, 8, kt)
-            for c in range(9):
-                it = t.item(i, c)
-                if it:
-                    it.setFlags(it.flags() & ~Qt.ItemIsEditable)
-        t.blockSignals(False)
+    def _unregister_hotkey(self):
+        if getattr(self, "_hotkey_registered", False):
+            try:
+                u32 = ctypes.windll.user32
+                u32.UnregisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                u32.UnregisterHotKey(ctypes.c_void_p(int(self.winId())), HOTKEY_ID)
+            except Exception:
+                pass
+            self._hotkey_registered = False
 
-        self.part_strip.set_rows(rows)
-        i18n.sweep(self)
-        vols = len([p for p in rows if (p["letter"] or "").strip("\x00")])
-        disks = len({p["disk"] for p in rows})
-        hidden = len(rows) - vols
-        self.lbl_parts.setText("%d 块硬盘 · %d 个分区 · %d 个有盘符 · %d 个隐藏分区"
-                               % (disks, len(rows), vols, hidden))
-        self.btn_pt_label.setEnabled(bool(vols))
-        self.btn_pt_letter.setEnabled(bool(vols))
+    def _set_hotkey_checked(self, on):
+        try:
+            self.mm_hotkey_cb.blockSignals(True)
+            self.mm_hotkey_cb.setChecked(bool(on))
+            self.mm_hotkey_cb.blockSignals(False)
+            self._mem_cfg["hotkey_on"] = bool(on)
+            self._save_mem_cfg()
+        except Exception:
+            pass
 
-    def _part_sel(self):
-        rows = getattr(self, "_part_rows", [])
-        for i in range(self.part_table.rowCount()):
-            it = self.part_table.item(i, 0)
-            if it is not None and it.checkState() == Qt.Checked:
-                if 0 <= i < len(rows):
-                    return rows[i]
-        # 没勾选时退回当前行
-        i = self.part_table.currentRow()
-        if 0 <= i < len(rows):
-            return rows[i]
-        return None
-
-    def on_part_label(self):
-        p = self._part_sel()
-        if not p:
-            QMessageBox.information(self, "先选一项", "先在列表里点一个分区（要有盘符）。")
-            return
-        letter = (p["letter"] or "").strip("\x00")
-        if not letter:
-            QMessageBox.information(self, "不支持", "这个分区没有盘符，改不了卷标。")
-            return
-        dlg = TextDialog(self, "修改卷标",
-                         "给 %s 盘（%s）取个新名字：" % (letter, fmt_size(p["size"])),
-                         p["label"] or "")
-        if dlg.exec_() != QDialog.Accepted:
-            return
-        ok = engine.set_volume_label(letter, dlg.value())
+    def _apply_hotkey_registration(self, show_error=False):
+        self._unregister_hotkey()
+        if not self._mem_cfg.get("hotkey_on"):
+            try:
+                self.mm_hotkey_hint.setText("勾选后可在任何窗口按下组合键清理内存")
+            except Exception:
+                pass
+            return True
+        qs = QKeySequence(str(self._mem_cfg.get("hotkey", "Ctrl+F1")))
+        parsed = parse_hotkey(qs)
+        if not parsed:
+            try:
+                self.mm_hotkey_hint.setText("快捷键格式无效，请使用 Ctrl / Alt / Shift + 字母、数字或 F1–F24")
+            except Exception:
+                pass
+            self._set_hotkey_checked(False)
+            if show_error:
+                QMessageBox.warning(self, "快捷键无效", "请使用 Ctrl / Alt / Shift + 字母、数字或 F1–F24。")
+            return False
+        mods, vk = parsed
+        ok = False
+        try:
+            u32 = ctypes.windll.user32
+            u32.RegisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_uint, ctypes.c_uint]
+            u32.RegisterHotKey.restype = ctypes.c_int
+            ok = bool(u32.RegisterHotKey(ctypes.c_void_p(int(self.winId())), HOTKEY_ID, mods, vk))
+        except Exception:
+            ok = False
         if ok:
-            self._load_parts()
-        else:
-            QMessageBox.warning(self, "修改失败", "系统拒绝了这次修改，可能需要管理员权限。")
+            self._hotkey_registered = True
+            try:
+                self.mm_hotkey_hint.setText("全局快捷键已启用：%s" % qs.toString())
+            except Exception:
+                pass
+            return True
+        self._hotkey_registered = False
+        try:
+            self.mm_hotkey_hint.setText("快捷键注册失败，可能被其他程序占用")
+        except Exception:
+            pass
+        self._set_hotkey_checked(False)
+        if show_error:
+            QMessageBox.warning(self, "快捷键不可用", "这个快捷键可能已被其他程序占用，请换一个组合键。")
+        return False
 
-    def on_part_letter(self):
-        p = self._part_sel()
-        if not p:
-            QMessageBox.information(self, "先选一项", "先在列表里点一个分区（要有盘符）。")
-            return
-        old = (p["letter"] or "").strip("\x00")
-        if not old:
-            QMessageBox.information(self, "不支持", "这个分区没有盘符。")
-            return
-        used = {(r["letter"] or "").strip("\x00") for r in getattr(self, "_part_rows", [])}
-        free = [c for c in "DEFGHIJKLMNOPQRSTUVWXYZ" if c not in used]
-        if not free:
-            QMessageBox.warning(self, "没有可用盘符", "26 个盘符已经用完了。")
-            return
-        dlg = TextDialog(self, "修改盘符",
-                         "%s 盘改成哪个字母？（可用：%s）" % (old, " ".join(free)),
-                         free[0], max_len=1)
-        if dlg.exec_() != QDialog.Accepted:
-            return
-        new = (dlg.value() or "").strip().upper()[:1]
-        if not new or new == old:
-            return
-        if new in used:
-            QMessageBox.warning(self, "盘符被占用", "%s 盘已经有别的分区在用了。" % new)
-            return
-        if engine.set_drive_letter(old, new):
-            self._load_parts()
-        else:
-            QMessageBox.warning(self, "修改失败",
-                                "系统拒绝了这次修改（系统盘和正在使用的分区不能改）。")
+    def _refresh_mem_page(self):
+        try:
+            total, avail, load = engine.mem_status()
+            if not total:
+                return
+            col = C_T1 if load < 75 else (C_T2 if load < 90 else C_T3)
+            self.mm_pct.setText("%d%%" % load)
+            self.mm_pct.setStyleSheet("color:%s;font-size:13px;font-weight:600;" % col)
+            self.mm_detail.setText("可用 %s / 共 %s" % (fmt_size(avail), fmt_size(total)))
+            self.mm_bar.setColor(col)
+            self.mm_bar.setValue(int(load * 10))
+        except Exception:
+            pass
 
-    def on_part_open(self):
-        p = self._part_sel()
-        if not p:
+    def _default_mem_options(self):
+        return {
+            "do_processes": True,
+            "do_sysws": True,
+            "do_filecache": True,
+            "do_modified": True,
+            "do_standby": True,
+            "do_low_standby": True,
+            "do_volume": True,
+            "do_registry": True,
+            "do_combine": True,
+        }
+
+    def _check_auto_mem_clean(self):
+        cfg = getattr(self, "_mem_cfg", None)
+        if not cfg:
             return
-        letter = (p["letter"] or "").strip("\x00")
-        if letter:
-            os.startfile("%s:\\" % letter)
+        if not (cfg.get("auto_pct_on") or cfg.get("auto_interval_on")):
+            return
+        try:
+            if self.mem_worker is not None and self.mem_worker.isRunning():
+                return
+            if self.worker is not None and self.worker.isRunning():
+                return
+            if self.cleaner is not None and self.cleaner.isRunning():
+                return
+            if self._tool_busy():
+                return
+        except Exception:
+            return
+        now = time.time()
+        if now - self._mem_last_clean < 30:
+            return
+        total, avail, load = engine.mem_status()
+        if not total:
+            return
+        due = False
+        if cfg.get("auto_pct_on") and load >= int(cfg.get("auto_pct", 90)):
+            due = True
+        if cfg.get("auto_interval_on") and (now - self._mem_last_clean) >= max(1, int(cfg.get("auto_interval_min", 15))) * 60:
+            due = True
+        if due:
+            self._start_mem_clean(self._default_mem_options(), silent=True, auto=True)
+
+    def _start_mem_clean(self, options, silent=False, auto=False):
+        try:
+            if self.mem_worker is not None and self.mem_worker.isRunning():
+                return
+        except Exception:
+            pass
+        self._mem_silent = bool(silent)
+        self._mem_auto = bool(auto)
+        self._mem_last_clean = time.time()
+        self._set_busy(True)
+        self.btn_mem.setText("释放中…")
+        try:
+            self.mm_clean_btn.setEnabled(False)
+        except Exception:
+            pass
+        self._set_progress(0, animate=False)
+        self.mem_worker = MemWorker(options)
+        self.mem_worker.progress.connect(self._on_progress)
+        self.mem_worker.finished_ok.connect(self._on_mem_done)
+        self.mem_worker.start()
+
+    def nativeEvent(self, eventType, message):
+        try:
+            if eventType in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+                msg = _MSG.from_address(int(message))
+                if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
+                    busy = ((self.mem_worker is not None and self.mem_worker.isRunning())
+                            or (self.worker is not None and self.worker.isRunning())
+                            or (self.cleaner is not None and self.cleaner.isRunning())
+                            or self._tool_busy())
+                    if not busy:
+                        self._start_mem_clean(self._default_mem_options(), silent=False, auto=False)
+                    return True, 0
+        except Exception:
+            pass
+        return super().nativeEvent(eventType, message)
+
+    def closeEvent(self, ev):
+        self._unregister_hotkey()
+        self._save_mem_cfg()
+        super().closeEvent(ev)
 
     # ---------------- 磁盘健康 ----------------
     def _page_health(self):
@@ -4508,8 +4915,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         try:
-            if getattr(self, "_part_rows", None):
-                self._fill_parts()
+            self._refresh_mem_page()
         except Exception:
             pass
         try:
@@ -4542,6 +4948,10 @@ class MainWindow(QMainWindow):
             self.mn_drive.setEnabled(not busy)
             self.mn_clean.setEnabled(not busy and self.survey is not None)
             self.mn_mem_btn.setEnabled(not busy)
+        except Exception:
+            pass
+        try:
+            self.mm_clean_btn.setEnabled(not busy)
         except Exception:
             pass
         try:
@@ -4608,7 +5018,7 @@ class MainWindow(QMainWindow):
         if idx == 4:
             self._load_defrag()
         elif idx == 5:
-            self._load_parts()
+            self._refresh_mem_page()
         elif idx == 6:
             self._load_health()
         elif idx == 7:
@@ -5511,47 +5921,42 @@ class MainWindow(QMainWindow):
         if not total:
             QMessageBox.warning(self, "读取失败", "无法读取物理内存信息。")
             return
-        msg = ("将逐进程交还工作集，并做系统级工作集回收、裁剪文件缓存、"
-               "刷新卷缓存与修改页、清空待机列表、刷新注册表缓存并合并内存列表，"
-               "把能还的缓存一次还干净。<br><br>"
-               "当前占用 <b>%d%%</b>，可用 <b>%s</b> / 共 %s。<br><br>"
-               "<span style='color:%s'>不会关闭任何程序、不会丢失数据；"
-               "代价是清理后首次打开某些程序会稍慢一点，系统会自己重新缓存。"
-               "</span>" % (load, fmt_size(avail), fmt_size(total), C_T2))
-        if not is_admin():
-            msg += ("<br><br><span style='color:%s'>当前非管理员权限，"
-                    "系统待机缓存部分会被跳过（仍可释放各进程的内存）。</span>" % C_T3)
-        box = QMessageBox(self)
-        box.setWindowTitle("清理内存")
-        box.setTextFormat(Qt.RichText)
-        box.setText(msg)
-        box.setIcon(QMessageBox.Question)
-        ok = box.addButton("立即释放", QMessageBox.AcceptRole)
-        box.addButton("取消", QMessageBox.RejectRole)
-        box.exec_()
-        if box.clickedButton() is not ok:
+        dlg = MemCleanDialog(self, total, avail, load)
+        if dlg.exec_() != QDialog.Accepted:
             return
-
-        self._set_busy(True)
-        self.btn_mem.setText("释放中…")
-        self._set_progress(0, animate=False)
-        self.mem_worker = MemWorker()
-        self.mem_worker.progress.connect(self._on_progress)
-        self.mem_worker.finished_ok.connect(self._on_mem_done)
-        self.mem_worker.start()
+        opts = dlg.options()
+        if not any(opts.values()):
+            QMessageBox.information(self, "没有选中", "至少勾选一个要清理的内存区域。")
+            return
+        self._start_mem_clean(opts, silent=False, auto=False)
 
     def _on_mem_done(self, r):
+        silent = bool(getattr(self, "_mem_silent", False))
+        auto = bool(getattr(self, "_mem_auto", False))
         self._set_busy(False)
         self.btn_mem.setText("清理内存")
+        try:
+            self.mm_clean_btn.setEnabled(True)
+        except Exception:
+            pass
+        try:
+            self._refresh_mem_page()
+        except Exception:
+            pass
         if r is None:
             self._set_progress(0, animate=False)
             self.status.setText("内存清理失败")
-            QMessageBox.warning(self, "清理失败", "内存清理过程出错，系统未受影响。")
+            if not silent:
+                QMessageBox.warning(self, "清理失败", "内存清理过程出错，系统未受影响。")
             return
         self.pbar.setValue(100)
         self.mem_row.refresh(r)
-        self.status.setText("内存清理完成 · 释放 %s · 占用 %d%% → %d%%"
-                            % (fmt_size(r.freed), r.load_before, r.load_after))
+        if auto:
+            self.status.setText("自动清理完成 · 释放 %s · 占用 %d%% → %d%%"
+                                % (fmt_size(r.freed), r.load_before, r.load_after))
+        else:
+            self.status.setText("内存清理完成 · 释放 %s · 占用 %d%% → %d%%"
+                                % (fmt_size(r.freed), r.load_before, r.load_after))
         extra = []
         extra.append("已释放 %d 个进程的内存" % r.procs)
         if getattr(r, "sysws", False):
@@ -5567,12 +5972,13 @@ class MainWindow(QMainWindow):
             extra.append("注册表缓存已刷新")
         if getattr(r, "combine", False):
             extra.append("内存列表已合并")
-        msg = ("<b style='color:%s;font-size:16px'>释放 %s</b><br><br>"
-               "内存占用 %d%% → <b>%d%%</b>，可用 %s<br><br>"
-               "<span style='color:%s'>%s</span>"
-               % (C_T1, fmt_size(r.freed), r.load_before, r.load_after,
-                  fmt_size(r.avail_after), C_DIM, "　·　".join(extra)))
-        QMessageBox.information(self, "内存已清理", msg)
+        if not silent:
+            msg = ("<b style='color:%s;font-size:16px'>释放 %s</b><br><br>"
+                   "内存占用 %d%% → <b>%d%%</b>，可用 %s<br><br>"
+                   "<span style='color:%s'>%s</span>"
+                   % (C_T1, fmt_size(r.freed), r.load_before, r.load_after,
+                      fmt_size(r.avail_after), C_DIM, "　·　".join(extra)))
+            QMessageBox.information(self, "内存已清理", msg)
         QTimer.singleShot(1500, lambda: self._set_progress(0, animate=False))
 
     def on_del_dups(self):
