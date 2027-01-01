@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import json
+import math
 import html as htmlmod
 import ctypes
 
@@ -133,9 +134,7 @@ QSpinBox, QKeySequenceEdit { background: #111821; border: 1px solid #2A3542; bor
 QSpinBox:focus, QKeySequenceEdit:focus { border-color: %(acc)s; }
 QSpinBox::up-button, QSpinBox::down-button { width: 16px; background: #1B2430; border: none; }
 QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: #253244; }
-QPushButton#ghpill { background: #16233A; border: 1px solid #2C4A70; border-radius: 10px;
-                     color: #F5C542; padding: 0px 8px; font-size: 12px; font-weight: 600; }
-QPushButton#ghpill:hover { background: #1E3150; border-color: #4C8DFF; color: #FFD75E; }
+
 
 QScrollBar:vertical { background: transparent; width: 11px; margin: 0; }
 QScrollBar::handle:vertical { background: #2C3746; border-radius: 5.5px; min-height: 30px; }
@@ -1336,6 +1335,78 @@ class LangCapsule(QWidget):
         p.end()
 
 
+class StarPill(QPushButton):
+    """标题栏 GitHub 按钮：黄色渐变胶囊 + 白色五角星。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(32, 21)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip("打开作者的 GitHub 主页")
+        self._hover = False
+        self._down = False
+        self.clicked.connect(open_github)
+
+    def enterEvent(self, ev):
+        self._hover = True
+        self.update()
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev):
+        self._hover = False
+        self._down = False
+        self.update()
+        super().leaveEvent(ev)
+
+    def mousePressEvent(self, ev):
+        self._down = True
+        self.update()
+        super().mousePressEvent(ev)
+
+    def mouseReleaseEvent(self, ev):
+        self._down = False
+        self.update()
+        super().mouseReleaseEvent(ev)
+
+    def paintEvent(self, ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
+        g = QLinearGradient(r.topLeft(), r.bottomRight())
+        if self._down:
+            g.setColorAt(0.0, QColor("#F2B33A"))
+            g.setColorAt(1.0, QColor("#D98A12"))
+        elif self._hover:
+            g.setColorAt(0.0, QColor("#FFEE9A"))
+            g.setColorAt(0.5, QColor("#FFD45A"))
+            g.setColorAt(1.0, QColor("#FFB63A"))
+        else:
+            g.setColorAt(0.0, QColor("#FFE680"))
+            g.setColorAt(0.5, QColor("#FFC93C"))
+            g.setColorAt(1.0, QColor("#F0A31E"))
+        p.setPen(QPen(QColor("#FFE9A8" if self._hover else "#FFD75E"), 1))
+        p.setBrush(QBrush(g))
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+        outer, inner = 6.4, 2.7
+        path = QPainterPath()
+        for i in range(10):
+            ang = -math.pi / 2 + i * math.pi / 5
+            rad = outer if i % 2 == 0 else inner
+            x = cx + rad * math.cos(ang)
+            y = cy + rad * math.sin(ang)
+            if i == 0:
+                path.moveTo(x, y)
+            else:
+                path.lineTo(x, y)
+        path.closeSubpath()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawPath(path)
+        p.end()
+
+
 class TitleBar(QWidget):
     def __init__(self, win):
         super().__init__(win)
@@ -1376,12 +1447,7 @@ class TitleBar(QWidget):
         self.slot.setSpacing(6)
         lay.addLayout(self.slot)
 
-        self.btn_gh = QPushButton("♥")
-        self.btn_gh.setObjectName("ghpill")
-        self.btn_gh.setFixedSize(30, 21)
-        self.btn_gh.setCursor(Qt.PointingHandCursor)
-        self.btn_gh.setToolTip("打开作者的 GitHub 主页")
-        self.btn_gh.clicked.connect(open_github)
+        self.btn_gh = StarPill()
 
         # 语言切换胶囊（替代原来的权限徽标）
         self.lang = LangCapsule()
@@ -3117,8 +3183,8 @@ class MainWindow(QMainWindow):
         self.btn_compact.setToolTip("收成屏幕右下角的小窗 / 再展开成完整界面")
         self.btn_compact.clicked.connect(lambda: self.set_compact(not self.is_compact))
         self.btn_mini = self.btn_compact          # 旧名字保留，别处还在引用
-        self.titlebar.slot.addWidget(self.btn_compact)
         self.titlebar.slot.addWidget(self.titlebar.btn_gh)
+        self.titlebar.slot.addWidget(self.btn_compact)
 
         # 操作行：扫描范围 + 勾选 + 按钮，窄窗口自动换行
         self.picker = DrivePicker()
