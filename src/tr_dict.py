@@ -352,6 +352,10 @@ TR = {
     "系统待机缓存已清空": "Standby list cleared",
     "系统待机缓存未清空（需管理员）": "Standby list not cleared (needs admin)",
     "文件缓存已刷新": "File cache flushed",
+    "系统文件缓存已裁剪": "System file cache trimmed",
+    "卷缓存已刷新": "Volume caches flushed",
+    "注册表缓存已刷新": "Registry cache flushed",
+    "内存列表已合并": "Memory lists combined",
     "修改页缓存已刷回磁盘": "Modified pages flushed",
     "读取失败": "Read failed",
     "已完成": "Done",
@@ -696,6 +700,8 @@ TR = {
         "Collapse to a corner window / expand back to full view",
     "交还各进程的工作集并清空系统待机缓存，不关闭任何程序":
         "Return each process's working set and purge the standby cache; no app is closed",
+    "交还进程工作集并裁剪系统缓存，不关闭任何程序":
+        "Return process working sets and trim system caches; no app is closed",
     "可释放": "Reclaimable",
     "健康度": "Health",
     "完整状态见展开后的界面": "Expand the window for full status",
@@ -780,12 +786,15 @@ TR = {
         "<br>In-use files are skipped automatically.",
     "<b style='color:%s;font-size:16px'>已释放 %s</b><br><br>清理文件 %s 个%s":
         "<b style='color:%s;font-size:16px'>Freed %s</b><br><br>Cleaned %s files%s",
-    "将逐进程交还工作集，并做系统级工作集回收、刷新修改页、清空待机列表与文件缓存，"
-    "把能还的缓存一次还干净。<br><br>当前占用 <b>%d%%</b>，可用 <b>%s</b> / 共 %s。"
-    "<br><br><span style='color:%s'>不会关闭任何程序、不会丢失数据；"
+    "将逐进程交还工作集，并做系统级工作集回收、裁剪文件缓存、"
+    "刷新卷缓存与修改页、清空待机列表、刷新注册表缓存并合并内存列表，"
+    "把能还的缓存一次还干净。<br><br>"
+    "当前占用 <b>%d%%</b>，可用 <b>%s</b> / 共 %s。<br><br>"
+    "<span style='color:%s'>不会关闭任何程序、不会丢失数据；"
     "代价是清理后首次打开某些程序会稍慢一点，系统会自己重新缓存。</span>":
         "Returns each process's working set and performs system-wide working-set purge, "
-        "flushes modified pages and clears the standby list and file cache.<br><br>"
+        "trims the file cache, flushes volume caches and modified pages, clears the standby list, "
+        "flushes the registry cache and combines memory lists.<br><br>"
         "Current usage <b>%d%%</b>, <b>%s</b> free of %s."
         "<br><br><span style='color:%s'>No app is closed and no data is lost; "
         "the first launch of some apps may be slightly slower while Windows re-caches.</span>",
@@ -948,8 +957,12 @@ TR = {
     "删除%s %d/%d": "Deleting %s %d/%d",
     "释放进程内存：%s": "Releasing memory of: %s",
     "交还系统级工作集…": "Returning system working sets…",
+    "裁剪系统文件缓存…": "Trimming system file cache…",
+    "刷新卷缓存…": "Flushing volume caches…",
     "刷新修改页缓存…": "Flushing modified pages…",
     "清空系统待机缓存…": "Purging standby cache…",
+    "刷新注册表缓存…": "Flushing registry cache…",
+    "合并内存列表…": "Combining memory lists…",
     "刷新系统文件缓存…": "Refreshing file cache…",
     "Dism 启动失败：%s": "Dism failed to start: %s",
     "回收": "Reclaimable",

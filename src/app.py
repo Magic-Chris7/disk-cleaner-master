@@ -30,7 +30,7 @@ import i18n
 from engine import fmt_size, fmt_num
 
 APP_NAME = "磁盘清理大师"
-APP_VER = "3.2"
+APP_VER = "3.3"
 APP_AUTHOR = "Magic_Chris的大肥鱼"
 T_START = time.time()
 TB_H = 36                     # 自绘标题栏高度
@@ -3051,7 +3051,7 @@ class MainWindow(QMainWindow):
         self.btn_mem = QPushButton("清理内存")
         self.btn_mem.setObjectName("mem")
         self.btn_mem.setCursor(Qt.PointingHandCursor)
-        self.btn_mem.setToolTip("交还各进程的工作集并清空系统待机缓存，不关闭任何程序")
+        self.btn_mem.setToolTip("交还进程工作集并裁剪系统缓存，不关闭任何程序")
         self.btn_mem.clicked.connect(self.on_mem_clicked)
 
         self.btn_report = QPushButton("导出报告")
@@ -5511,8 +5511,9 @@ class MainWindow(QMainWindow):
         if not total:
             QMessageBox.warning(self, "读取失败", "无法读取物理内存信息。")
             return
-        msg = ("将逐进程交还工作集，并做系统级工作集回收、刷新修改页、"
-               "清空待机列表与文件缓存，把能还的缓存一次还干净。<br><br>"
+        msg = ("将逐进程交还工作集，并做系统级工作集回收、裁剪文件缓存、"
+               "刷新卷缓存与修改页、清空待机列表、刷新注册表缓存并合并内存列表，"
+               "把能还的缓存一次还干净。<br><br>"
                "当前占用 <b>%d%%</b>，可用 <b>%s</b> / 共 %s。<br><br>"
                "<span style='color:%s'>不会关闭任何程序、不会丢失数据；"
                "代价是清理后首次打开某些程序会稍慢一点，系统会自己重新缓存。"
@@ -5555,11 +5556,17 @@ class MainWindow(QMainWindow):
         extra.append("已释放 %d 个进程的内存" % r.procs)
         if getattr(r, "sysws", False):
             extra.append("系统工作集已交还")
+        if r.filecache:
+            extra.append("系统文件缓存已裁剪")
+        if getattr(r, "volume", False):
+            extra.append("卷缓存已刷新")
         if getattr(r, "modified", False):
             extra.append("修改页缓存已刷回磁盘")
         extra.append("系统待机缓存已清空" if r.standby else "系统待机缓存未清空（需管理员）")
-        if r.filecache:
-            extra.append("文件缓存已刷新")
+        if getattr(r, "registry", False):
+            extra.append("注册表缓存已刷新")
+        if getattr(r, "combine", False):
+            extra.append("内存列表已合并")
         msg = ("<b style='color:%s;font-size:16px'>释放 %s</b><br><br>"
                "内存占用 %d%% → <b>%d%%</b>，可用 %s<br><br>"
                "<span style='color:%s'>%s</span>"

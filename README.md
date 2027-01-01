@@ -31,7 +31,7 @@ python app.py
 ```bat
 pip install pyinstaller==5.13.2
 cd src
-pyinstaller "磁盘清理大师_v3.2正式.spec"
+pyinstaller "磁盘清理大师_v3.3正式.spec"
 ```
 
 ## 赞助

@@ -2137,14 +2137,15 @@ class _TOKEN_PRIVILEGES(ctypes.Structure):
 _MEM_CACHE = {"at": 0.0, "val": (0, 0, 0)}
 
 
-def mem_status():
+def mem_status(fresh=False):
     """返回 (总物理内存, 可用物理内存, 使用率%)；失败返回 (0, 0, 0)。
 
     同一次界面刷新里概览内存条和小窗内存条都会调用它，用 200ms 短缓存
-    合并成一次系统调用，读数照样实时。
+    合并成一次系统调用，读数照样实时。清理前后需要精确读数时传 fresh=True
+    跳过缓存。
     """
     now = time.time()
-    if now - _MEM_CACHE["at"] < 0.2:
+    if not fresh and now - _MEM_CACHE["at"] < 0.2:
         return _MEM_CACHE["val"]
     try:
         st = _MEMORYSTATUSEX()
@@ -2231,51 +2232,177 @@ def _enable_privilege(name):
         return False
 
 
+# NT 系统信息类编号（ntdll 内部定义）
+_SYSINFO_MEMORY_LIST = 80
+_SYSINFO_FILE_CACHE_EX = 81
+_SYSINFO_COMBINE_MEMORY = 130
+_SYSINFO_REGISTRY_RECONCILE = 155
+
+# NtSetSystemInformation(SystemMemoryListInformation) 命令
+_MEMCMD_EMPTY_WORKING_SETS = 2
+_MEMCMD_FLUSH_MODIFIED_LIST = 3
+_MEMCMD_PURGE_STANDBY_LIST = 4
+_MEMCMD_PURGE_LOW_STANDBY_LIST = 5
+
+
+class _SYSTEM_FILECACHE_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("CurrentSize", ctypes.c_size_t),
+        ("PeakSize", ctypes.c_size_t),
+        ("PageFaultCount", ctypes.c_ulong),
+        ("MinimumWorkingSet", ctypes.c_size_t),
+        ("MaximumWorkingSet", ctypes.c_size_t),
+        ("CurrentSizeIncludingTransitionInPages", ctypes.c_size_t),
+        ("PeakSizeIncludingTransitionInPages", ctypes.c_size_t),
+        ("TransitionRePurposeCount", ctypes.c_ulong),
+        ("Flags", ctypes.c_ulong),
+    ]
+
+
+class _MEMORY_COMBINE_INFORMATION_EX(ctypes.Structure):
+    _fields_ = [
+        ("Handle", ctypes.c_void_p),
+        ("PagesCombined", ctypes.c_size_t),
+        ("Flags", ctypes.c_ulong),
+    ]
+
+
+def _win_version():
+    """返回 (major, minor, build)；取不到返回 (0, 0, 0)。"""
+    try:
+        v = sys.getwindowsversion()
+        return (int(v.major), int(v.minor), int(v.build))
+    except Exception:
+        return (0, 0, 0)
+
+
+def _nt_set_system_information(info_class, buf=None, size=0):
+    """调用 ntdll.NtSetSystemInformation；NT_SUCCESS 即 status >= 0。"""
+    try:
+        ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+        fn = ntdll.NtSetSystemInformation
+        fn.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        fn.restype = ctypes.c_long
+        ptr = ctypes.cast(ctypes.byref(buf), ctypes.c_void_p) if buf is not None else None
+        return fn(info_class, ptr, size) >= 0
+    except Exception:
+        return False
+
+
 def _system_memory_command(cmd):
     """NtSetSystemInformation(SystemMemoryListInformation=80) 的通用调用。
 
     cmd: 2=清空所有工作集 3=刷新修改页列表 4=清空待机列表 5=清空低优先级待机列表
     需要 SeProfileSingleProcessPrivilege。
     """
-    try:
-        if not _enable_privilege("SeProfileSingleProcessPrivilege"):
-            return False
-        ntdll = ctypes.windll.ntdll
-        c = ctypes.c_int(cmd)
-        return ntdll.NtSetSystemInformation(80, ctypes.byref(c), ctypes.sizeof(c)) == 0
-    except Exception:
+    if not _enable_privilege("SeProfileSingleProcessPrivilege"):
         return False
+    c = ctypes.c_int(cmd)
+    return _nt_set_system_information(_SYSINFO_MEMORY_LIST, c, ctypes.sizeof(c))
 
 
 def _purge_standby_list():
     """清空待机列表：先低优先级，再全量，尽量多还一点。"""
-    low = _system_memory_command(5)
-    full = _system_memory_command(4)
+    low = _system_memory_command(_MEMCMD_PURGE_LOW_STANDBY_LIST)
+    full = _system_memory_command(_MEMCMD_PURGE_STANDBY_LIST)
     return bool(low or full)
 
 
 def _empty_all_working_sets():
     """系统级清空进程工作集（比逐个 EmptyWorkingSet 更彻底，覆盖打不开的进程）。"""
-    return _system_memory_command(2)
+    return _system_memory_command(_MEMCMD_EMPTY_WORKING_SETS)
 
 
 def _flush_modified_list():
     """把修改页列表刷回磁盘，释放这部分脏页占用的物理内存。"""
-    return _system_memory_command(3)
+    return _system_memory_command(_MEMCMD_FLUSH_MODIFIED_LIST)
 
 
 def _flush_file_cache():
-    """刷新系统文件缓存，需 SeIncreaseQuotaPrivilege。"""
-    from ctypes import wintypes
+    """裁剪系统文件缓存工作集，需 SeIncreaseQuotaPrivilege。
+
+    优先用 NtSetSystemInformation(SystemFileCacheInformationEx) 把缓存的
+    工作集上下限都设为最大值，让系统立刻回收文件缓存；失败再退回
+    SetSystemFileCacheSize。
+    """
+    if not _enable_privilege("SeIncreaseQuotaPrivilege"):
+        return False
     try:
-        if not _enable_privilege("SeIncreaseQuotaPrivilege"):
-            return False
+        sfci = _SYSTEM_FILECACHE_INFORMATION()
+        sfci.MinimumWorkingSet = ctypes.c_size_t(-1).value
+        sfci.MaximumWorkingSet = ctypes.c_size_t(-1).value
+        if _nt_set_system_information(_SYSINFO_FILE_CACHE_EX, sfci,
+                                      ctypes.sizeof(sfci)):
+            return True
+    except Exception:
+        pass
+    try:
+        from ctypes import wintypes
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k32.SetSystemFileCacheSize.argtypes = [ctypes.c_size_t, ctypes.c_size_t,
                                                wintypes.DWORD]
         k32.SetSystemFileCacheSize.restype = wintypes.BOOL
         minus1 = ctypes.c_size_t(-1).value
         return bool(k32.SetSystemFileCacheSize(minus1, minus1, 0))
+    except Exception:
+        return False
+
+
+def _flush_volume_cache():
+    """刷新本地卷的写入缓存（FlushFileBuffers），把脏数据落盘。"""
+    from ctypes import wintypes
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD,
+                                    wintypes.DWORD, ctypes.c_void_p,
+                                    wintypes.DWORD, wintypes.DWORD,
+                                    wintypes.HANDLE]
+        k32.CreateFileW.restype = wintypes.HANDLE
+        k32.FlushFileBuffers.argtypes = [wintypes.HANDLE]
+        k32.FlushFileBuffers.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
+        k32.GetDriveTypeW.restype = wintypes.UINT
+        k32.GetLogicalDrives.restype = wintypes.DWORD
+
+        mask = k32.GetLogicalDrives()
+        ok = False
+        for i in range(26):
+            if not (mask & (1 << i)):
+                continue
+            letter = chr(65 + i)
+            if k32.GetDriveTypeW("%s:\\" % letter) not in (2, 3):
+                continue  # 只处理可移动盘和固定盘
+            h = k32.CreateFileW("\\\\.\\%s:" % letter, 0x40000000, 3, None, 3, 0, None)
+            if h in (None, 0, -1, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF):
+                continue
+            try:
+                if k32.FlushFileBuffers(h):
+                    ok = True
+            finally:
+                k32.CloseHandle(h)
+        return ok
+    except Exception:
+        return False
+
+
+def _flush_registry_cache():
+    """刷新注册表配置单元缓存（Windows 8.1+）。"""
+    if _win_version() < (6, 3, 9600):
+        return False
+    _enable_privilege("SeProfileSingleProcessPrivilege")
+    return _nt_set_system_information(_SYSINFO_REGISTRY_RECONCILE, None, 0)
+
+
+def _combine_memory_lists():
+    """合并物理内存列表（Windows 10+）。"""
+    if _win_version() < (10, 0, 10240):
+        return False
+    _enable_privilege("SeProfileSingleProcessPrivilege")
+    try:
+        info = _MEMORY_COMBINE_INFORMATION_EX()
+        return _nt_set_system_information(_SYSINFO_COMBINE_MEMORY, info,
+                                          ctypes.sizeof(info))
     except Exception:
         return False
 
@@ -2312,6 +2439,9 @@ class MemResult:
     filecache: bool = False # 文件缓存是否刷新
     sysws: bool = False     # 系统级清空全部工作集
     modified: bool = False  # 修改页列表是否刷回磁盘
+    volume: bool = False    # 卷写入缓存是否刷新
+    registry: bool = False  # 注册表缓存是否刷新
+    combine: bool = False   # 物理内存列表是否合并
     admin: bool = False
 
     @property
@@ -2334,19 +2464,24 @@ _MEM_SKIP = {"system", "system idle process", "registry", "memory compression",
 
 
 def clean_memory(on_progress=None, should_stop=None,
-                 do_standby=True, do_filecache=True, skip_self=True) -> MemResult:
+                 do_standby=True, do_filecache=True, skip_self=True,
+                 do_processes=True, do_modified=True, do_volume=True,
+                 do_registry=True, do_combine=True) -> MemResult:
     """
     清理物理内存占用（极限模式）：
       1) 逐个进程 EmptyWorkingSet —— 把工作集交还系统，不结束任何进程
       2) 系统级 MemoryEmptyWorkingSets —— 连打不开的系统进程一起交还
-      3) MemoryFlushModifiedList —— 修改页刷回磁盘
-      4) 清空低优先级 + 全部待机列表
-      5) 刷新系统文件缓存
+      3) 裁剪系统文件缓存工作集
+      4) 刷新本地卷写入缓存
+      5) MemoryFlushModifiedList —— 修改页刷回磁盘
+      6) 清空低优先级 + 全部待机列表
+      7) 刷新注册表缓存（Win8.1+）
+      8) 合并物理内存列表（Win10+）
     全部是「让出缓存」，不关程序、不丢数据；代价是随后首次访问稍慢。
     """
     prog = on_progress or (lambda pct, text: None)
     stop = should_stop or (lambda: False)
-    total, avail0, _ = mem_status()
+    total, avail0, _ = mem_status(fresh=True)
     res = MemResult(total=total, avail_before=avail0,
                     admin=bool(getattr(ctypes.windll.shell32, "IsUserAnAdmin", None)
                                and ctypes.windll.shell32.IsUserAnAdmin()))
@@ -2359,19 +2494,20 @@ def clean_memory(on_progress=None, should_stop=None,
     k32.OpenProcess.restype = ctypes.c_void_p
 
     pids = []
-    for pid, name in _iter_pids():
-        if pid in (0, 4) or (name or "").lower() in _MEM_SKIP:
-            continue
-        if skip_self and pid == mypid:
-            continue
-        pids.append((pid, name))
+    if do_processes:
+        for pid, name in _iter_pids():
+            if pid in (0, 4) or (name or "").lower() in _MEM_SKIP:
+                continue
+            if skip_self and pid == mypid:
+                continue
+            pids.append((pid, name))
 
     n = max(len(pids), 1)
     for i, (pid, name) in enumerate(pids):
         if stop():
             break
         if i % 5 == 0:
-            prog(int(i * 68 / n), "释放进程内存：%s" % (name or pid))
+            prog(int(i * 58 / n), "释放进程内存：%s" % (name or pid))
         h = k32.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA
                             | PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not h:
@@ -2386,20 +2522,29 @@ def clean_memory(on_progress=None, should_stop=None,
             k32.CloseHandle(ctypes.c_void_p(h))
 
     if not stop():
-        prog(72, "交还系统级工作集…")
+        prog(62, "交还系统级工作集…")
         res.sysws = _empty_all_working_sets()
-    if not stop():
-        prog(78, "刷新修改页缓存…")
+    if do_filecache and not stop():
+        prog(68, "裁剪系统文件缓存…")
+        res.filecache = _flush_file_cache()
+    if do_volume and not stop():
+        prog(74, "刷新卷缓存…")
+        res.volume = _flush_volume_cache()
+    if do_modified and not stop():
+        prog(80, "刷新修改页缓存…")
         res.modified = _flush_modified_list()
     if do_standby and not stop():
         prog(86, "清空系统待机缓存…")
         res.standby = _purge_standby_list()
-    if do_filecache and not stop():
-        prog(94, "刷新系统文件缓存…")
-        res.filecache = _flush_file_cache()
+    if do_registry and not stop():
+        prog(91, "刷新注册表缓存…")
+        res.registry = _flush_registry_cache()
+    if do_combine and not stop():
+        prog(96, "合并内存列表…")
+        res.combine = _combine_memory_lists()
 
     prog(100, "完成")
-    _, avail1, _ = mem_status()
+    _, avail1, _ = mem_status(fresh=True)
     res.avail_after = avail1
     return res
 
@@ -2998,9 +3143,12 @@ def _cli():
         t, a, l = mem_status()
         print("清理前: 可用 %s / 共 %s, 占用 %d%%" % (fmt_size(a), fmt_size(t), l))
         r = clean_memory(on_progress=lambda p, s: None)
-        print("进程 %d 个 | 待机列表 %s | 文件缓存 %s"
+        print("进程 %d 个 | 待机列表 %s | 文件缓存 %s | 卷缓存 %s | 注册表 %s | 内存列表 %s"
               % (r.procs, "已清空" if r.standby else "未清空",
-                 "已刷新" if r.filecache else "未刷新"))
+                 "已裁剪" if r.filecache else "未裁剪",
+                 "已刷新" if r.volume else "未刷新",
+                 "已刷新" if r.registry else "未刷新",
+                 "已合并" if r.combine else "未合并"))
         print("释放 %s，占用 %d%% -> %d%%"
               % (fmt_size(r.freed), r.load_before, r.load_after))
         return
