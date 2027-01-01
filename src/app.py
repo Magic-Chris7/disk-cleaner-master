@@ -1347,7 +1347,7 @@ class StarPill(QPushButton):
         super().__init__(parent)
         self.setFixedSize(32, 21)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("打开项目 GitHub 仓库")
+        self.setToolTip("打开 GitHub 仓库")
         self._hover = False
         self._down = False
         self.clicked.connect(open_github)
@@ -2979,7 +2979,7 @@ class MemCleanDialog(RoundedDialog):
         info.setObjectName("dim")
         lay.addWidget(info)
 
-        sect = QLabel("要清理的内存区域：")
+        sect = QLabel("清理区域")
         sect.setStyleSheet("font-size:12.5px;font-weight:500;")
         lay.addWidget(sect)
 
@@ -2996,7 +2996,7 @@ class MemCleanDialog(RoundedDialog):
             cl.addWidget(cb)
         lay.addWidget(card)
 
-        hint = QLabel("默认全部勾选；取消勾选可跳过对应阶段。不会关闭任何程序、不会丢失数据。")
+        hint = QLabel("默认全选，不会关闭程序或丢失数据。")
         hint.setObjectName("dim")
         hint.setWordWrap(True)
         lay.addWidget(hint)
@@ -4182,7 +4182,7 @@ class MainWindow(QMainWindow):
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
         grid.setColumnStretch(0, 1)
-        self.mm_auto_pct_cb = QCheckBox("内存占用超过以下值时清理：")
+        self.mm_auto_pct_cb = QCheckBox("内存占用超过")
         grid.addWidget(self.mm_auto_pct_cb, 0, 0)
         self.mm_auto_pct_spin = QSpinBox()
         self.mm_auto_pct_spin.setRange(1, 100)
@@ -4195,7 +4195,7 @@ class MainWindow(QMainWindow):
         self.mm_min_lbl.setFixedWidth(34)
         grid.addWidget(self.mm_min_lbl, 1, 2)
 
-        self.mm_auto_interval_cb = QCheckBox("每隔指定时间清理：")
+        self.mm_auto_interval_cb = QCheckBox("每隔")
         grid.addWidget(self.mm_auto_interval_cb, 1, 0)
         self.mm_auto_interval_spin = QSpinBox()
         self.mm_auto_interval_spin.setRange(1, 1440)
@@ -4204,7 +4204,7 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.mm_auto_interval_spin, 1, 1)
         al.addLayout(grid)
 
-        self.mm_auto_hint = QLabel("满足条件时在后台自动清理，不弹窗打扰；两次清理至少间隔 30 秒。")
+        self.mm_auto_hint = QLabel("后台自动清理，不弹窗；至少间隔 30 秒。")
         self.mm_auto_hint.setObjectName("dim")
         self.mm_auto_hint.setWordWrap(True)
         al.addWidget(self.mm_auto_hint)
@@ -4222,25 +4222,25 @@ class MainWindow(QMainWindow):
 
         hrow = QHBoxLayout()
         hrow.setSpacing(8)
-        self.mm_hotkey_cb = QCheckBox("清理内存：")
+        self.mm_hotkey_cb = QCheckBox("启用")
         hrow.addWidget(self.mm_hotkey_cb)
         hrow.addStretch(1)
         self.mm_hotkey_btn = QPushButton("Ctrl + F1")
         self.mm_hotkey_btn.setObjectName("keybtn")
         self.mm_hotkey_btn.setCursor(Qt.PointingHandCursor)
         self.mm_hotkey_btn.setMinimumWidth(132)
-        self.mm_hotkey_btn.setToolTip("点击后按下新的快捷键")
+        self.mm_hotkey_btn.setToolTip("点击录制快捷键")
         self.mm_hotkey_btn.clicked.connect(self._begin_hotkey_capture)
         hrow.addWidget(self.mm_hotkey_btn)
         self.mm_hotkey_reset = QPushButton("重置")
         self.mm_hotkey_reset.setObjectName("keybtn")
         self.mm_hotkey_reset.setCursor(Qt.PointingHandCursor)
-        self.mm_hotkey_reset.setToolTip("恢复默认快捷键 Ctrl + F1")
+        self.mm_hotkey_reset.setToolTip("恢复默认 Ctrl + F1")
         self.mm_hotkey_reset.clicked.connect(self._reset_hotkey)
         hrow.addWidget(self.mm_hotkey_reset)
         hl.addLayout(hrow)
 
-        self.mm_hotkey_hint = QLabel("点击快捷键按钮后按下按键或组合键；Esc 取消，Enter 或点击空白处确认。")
+        self.mm_hotkey_hint = QLabel("点按钮后按快捷键；Esc 取消，Enter 或点空白确认。")
         self.mm_hotkey_hint.setObjectName("dim")
         self.mm_hotkey_hint.setWordWrap(True)
         hl.addWidget(self.mm_hotkey_hint)
@@ -4379,7 +4379,7 @@ class MainWindow(QMainWindow):
             self.mm_hotkey_btn.setText("请按快捷键…")
             self.mm_hotkey_btn.setStyleSheet(
                 "QPushButton#keybtn { border: 1px solid %s; background: #16233A; }" % C_ACC)
-            self.mm_hotkey_hint.setText("按下新的按键或组合键；Esc 取消，Enter 或点击空白处确认。")
+            self.mm_hotkey_hint.setText("按新快捷键；Esc 取消，Enter 或点空白确认。")
             self.mm_hotkey_btn.setFocus(Qt.OtherFocusReason)
             app = QApplication.instance()
             if app is not None:
@@ -4446,14 +4446,14 @@ class MainWindow(QMainWindow):
             qs = QKeySequence(mods | key)
             if qs.isEmpty() or parse_hotkey(qs) is None:
                 try:
-                    self.mm_hotkey_hint.setText("这个按键不支持作为全局快捷键，请换一个。")
+                    self.mm_hotkey_hint.setText("这个按键不支持，请换一个。")
                 except Exception:
                     pass
                 return True
             self._hotkey_pending = qs.toString()
             try:
                 self.mm_hotkey_btn.setText(self._format_hotkey(self._hotkey_pending))
-                self.mm_hotkey_hint.setText("按下新的按键或组合键；Esc 取消，Enter 或点击空白处确认。")
+                self.mm_hotkey_hint.setText("按新快捷键；Esc 取消，Enter 或点空白确认。")
             except Exception:
                 pass
             return True
@@ -4495,7 +4495,7 @@ class MainWindow(QMainWindow):
         self._unregister_hotkey()
         if not self._mem_cfg.get("hotkey_on"):
             try:
-                self.mm_hotkey_hint.setText("点击快捷键按钮后按下按键或组合键；Esc 取消，Enter 或点击空白处确认。")
+                self.mm_hotkey_hint.setText("点按钮后按快捷键；Esc 取消，Enter 或点空白确认。")
             except Exception:
                 pass
             return True
@@ -4503,12 +4503,12 @@ class MainWindow(QMainWindow):
         parsed = parse_hotkey(qs)
         if not parsed:
             try:
-                self.mm_hotkey_hint.setText("这个按键不支持作为全局快捷键，请换一个。")
+                self.mm_hotkey_hint.setText("这个按键不支持，请换一个。")
             except Exception:
                 pass
             self._set_hotkey_checked(False)
             if show_error:
-                QMessageBox.warning(self, "快捷键无效", "这个按键不支持作为全局快捷键，请换一个。")
+                QMessageBox.warning(self, "快捷键无效", "这个按键不支持，请换一个。")
             return False
         mods, vk = parsed
         ok = False
@@ -4522,18 +4522,18 @@ class MainWindow(QMainWindow):
         if ok:
             self._hotkey_registered = True
             try:
-                self.mm_hotkey_hint.setText("全局快捷键已启用：%s" % self._format_hotkey(qs.toString()))
+                self.mm_hotkey_hint.setText("已启用：%s" % self._format_hotkey(qs.toString()))
             except Exception:
                 pass
             return True
         self._hotkey_registered = False
         try:
-            self.mm_hotkey_hint.setText("快捷键注册失败，可能被其他程序占用")
+            self.mm_hotkey_hint.setText("注册失败，可能被其他程序占用")
         except Exception:
             pass
         self._set_hotkey_checked(False)
         if show_error:
-            QMessageBox.warning(self, "快捷键不可用", "这个快捷键可能已被其他程序占用，请换一个组合键。")
+            QMessageBox.warning(self, "快捷键不可用", "快捷键可能被其他程序占用，请换一个。")
         return False
 
     def _refresh_mem_page(self):
@@ -6016,7 +6016,7 @@ class MainWindow(QMainWindow):
             return
         opts = dlg.options()
         if not any(opts.values()):
-            QMessageBox.information(self, "没有选中", "至少勾选一个要清理的内存区域。")
+            QMessageBox.information(self, "没有选中", "至少选择一个区域。")
             return
         self._start_mem_clean(opts, silent=False, auto=False)
 

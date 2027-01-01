@@ -950,10 +950,10 @@ TR = {
     "%s:   %s%s   总 %s / 空闲 %s": "%s:   %s%s   total %s / free %s",
     # ---- 内存清理选择 / 内存管理 ----
     "内存管理": "Memory management",
-    "打开项目 GitHub 仓库": "Open the project GitHub repository",
+    "打开 GitHub 仓库": "Open GitHub repository",
     "当前占用 <b>%d%%</b> · 可用 <b>%s</b> / 共 %s":
         "Current usage <b>%d%%</b> · <b>%s</b> free of %s",
-    "要清理的内存区域：": "Memory regions to clean:",
+    "清理区域": "Cleanup regions",
     "工作集": "Working set",
     "系统文件缓存": "System file cache",
     "已修改页面列表": "Modified page list",
@@ -962,39 +962,39 @@ TR = {
     "卷缓存（已修改文件缓存）": "Volume cache (modified file cache)",
     "注册表缓存（Win8.1+）": "Registry cache (Win8.1+)",
     "合并内存列表（Win10+）": "Combine memory lists (Win10+)",
-    "默认全部勾选；取消勾选可跳过对应阶段。不会关闭任何程序、不会丢失数据。":
-        "All regions are selected by default; uncheck to skip a stage. No app is closed and no data is lost.",
+    "默认全选，不会关闭程序或丢失数据。":
+        "All selected by default. No app is closed and no data is lost.",
     "立即清理": "Clean now",
     "自动清理": "Auto cleanup",
-    "内存占用超过以下值时清理：": "Clean when memory usage exceeds:",
-    "每隔指定时间清理：": "Clean every:",
+    "内存占用超过": "Memory above",
+    "每隔": "Every",
     "分钟": "min",
-    "满足条件时在后台自动清理，不弹窗打扰；两次清理至少间隔 30 秒。":
-        "Cleans silently in the background when a condition is met; at least 30 seconds between runs.",
+    "后台自动清理，不弹窗；至少间隔 30 秒。":
+        "Cleans in the background without popups; at least 30 s apart.",
     "全局快捷键": "Global hotkey",
-    "清理内存：": "Clean memory:",
+    "启用": "Enable",
     "立即清理…": "Clean now…",
     "可用 %s / 共 %s": "%s available / %s total",
-    "点击快捷键按钮后按下按键或组合键；Esc 取消，Enter 或点击空白处确认。":
-        "Click the hotkey button, then press any key or combination; Esc cancels, Enter or clicking elsewhere confirms.",
-    "按下新的按键或组合键；Esc 取消，Enter 或点击空白处确认。":
-        "Press a new key or combination; Esc cancels, Enter or clicking elsewhere confirms.",
+    "点按钮后按快捷键；Esc 取消，Enter 或点空白确认。":
+        "Click the button, then press a hotkey; Esc cancels, Enter or clicking away confirms.",
+    "按新快捷键；Esc 取消，Enter 或点空白确认。":
+        "Press a new hotkey; Esc cancels, Enter or clicking away confirms.",
     "请按快捷键…": "Press hotkey…",
     "重置": "Reset",
-    "点击后按下新的快捷键": "Click, then press a new hotkey",
-    "恢复默认快捷键 Ctrl + F1": "Restore default hotkey Ctrl + F1",
+    "点击录制快捷键": "Click to record hotkey",
+    "恢复默认 Ctrl + F1": "Restore default Ctrl + F1",
     "快捷键无效": "Invalid hotkey",
-    "这个按键不支持作为全局快捷键，请换一个。":
-        "This key cannot be used as a global hotkey. Please choose another.",
-    "全局快捷键已启用：%s": "Global hotkey enabled: %s",
-    "快捷键注册失败，可能被其他程序占用":
-        "Failed to register the hotkey; it may be used by another app",
+    "这个按键不支持，请换一个。":
+        "This key is not supported. Please choose another.",
+    "已启用：%s": "Enabled: %s",
+    "注册失败，可能被其他程序占用":
+        "Registration failed; it may be used by another app",
     "快捷键不可用": "Hotkey unavailable",
-    "这个快捷键可能已被其他程序占用，请换一个组合键。":
-        "This hotkey may be used by another app. Please choose another combination.",
+    "快捷键可能被其他程序占用，请换一个。":
+        "The hotkey may be used by another app. Please choose another.",
     "自动清理完成 · 释放 %s · 占用 %d%% → %d%%":
         "Auto cleanup done · freed %s · usage %d%% → %d%%",
     "没有选中": "Nothing selected",
-    "至少勾选一个要清理的内存区域。": "Select at least one memory region to clean.",
+    "至少选择一个区域。": "Select at least one region.",
 }
 
