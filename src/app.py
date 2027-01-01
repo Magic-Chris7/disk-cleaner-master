@@ -36,7 +36,7 @@ from engine import fmt_size, fmt_num
 APP_NAME = "磁盘清理大师"
 APP_VER = "3.4"
 APP_AUTHOR = "Magic_Chris"
-GITHUB_URL = "https://github.com/Magic-Chris7"
+GITHUB_URL = "https://github.com/Magic-Chris7/disk-cleaner-master"
 T_START = time.time()
 TB_H = 36                     # 自绘标题栏高度
 # 完整界面的目标尺寸：约 1K（1080p 屏上铺满，更高的屏也不会大得离谱）
@@ -1347,7 +1347,7 @@ class StarPill(QPushButton):
         super().__init__(parent)
         self.setFixedSize(32, 21)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("打开作者的 GitHub 主页")
+        self.setToolTip("打开项目 GitHub 仓库")
         self._hover = False
         self._down = False
         self.clicked.connect(open_github)

@@ -950,7 +950,7 @@ TR = {
     "%s:   %s%s   总 %s / 空闲 %s": "%s:   %s%s   total %s / free %s",
     # ---- 内存清理选择 / 内存管理 ----
     "内存管理": "Memory management",
-    "打开作者的 GitHub 主页": "Open the author's GitHub profile",
+    "打开项目 GitHub 仓库": "Open the project GitHub repository",
     "当前占用 <b>%d%%</b> · 可用 <b>%s</b> / 共 %s":
         "Current usage <b>%d%%</b> · <b>%s</b> free of %s",
     "要清理的内存区域：": "Memory regions to clean:",
