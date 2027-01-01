@@ -49,7 +49,6 @@ TR = {
     "查看明细": "Details",
     "开始": "Start",
     "确认执行": "Run",
-    "立即释放": "Free now",
 
     # ---------------- 扫描范围 ----------------
     "扫描范围  %s  ▾": "Scope  %s  ▾",
@@ -218,13 +217,7 @@ TR = {
     "已取消": "Cancelled",
     "> defrag %s: /%s": "> defrag %s: /%s",
 
-    # ---------------- 分区管理 ----------------
-    "只读展示分区结构；能改的只有盘符和卷标":
-        "Read-only view of the partition layout; only drive letters and labels can change",
-    "改卷标": "Rename",
-    "改盘符": "Letter",
-    "修改卷标": "Change label",
-    "修改盘符": "Change drive letter",
+    # ---------------- 磁盘健康 / 通用表头 ----------------
     "磁盘": "Disk",
     "分区": "Partition",
     "盘符": "Letter",
@@ -232,25 +225,7 @@ TR = {
     "容量": "Size",
     "已用": "Used",
     "类型": "Type",
-    "正在读取分区表…": "Reading partition table…",
-    "%d 块硬盘 · %d 个分区 · %d 个有盘符 · %d 个隐藏分区":
-        "%d disks · %d partitions · %d with letters · %d hidden",
-    "先在列表里点一个分区（要有盘符）。": "Select a partition with a drive letter first.",
-    "这个分区没有盘符，改不了卷标。": "This partition has no drive letter — nothing to rename.",
-    "这个分区没有盘符。": "This partition has no drive letter.",
     "不支持": "Not supported",
-    "给 %s 盘（%s）取个新名字：": "New label for drive %s (%s):",
-    "%s 盘改成哪个字母？（可用：%s）": "Which letter for drive %s? (free: %s)",
-    "%s 盘已经有别的分区在用了。": "Drive letter %s is already taken.",
-    "系统拒绝了这次修改，可能需要管理员权限。":
-        "Windows refused the change — administrator rights may be required.",
-    "系统拒绝了这次修改（系统盘和正在使用的分区不能改）。":
-        "Windows refused (the system or in-use partition cannot be changed).",
-    "修改失败": "Change failed",
-    "没有可用盘符": "No free letter",
-    "26 个盘符已经用完了。": "All 26 drive letters are taken.",
-    "盘符被占用": "Letter in use",
-    "读取失败": "Failed to read",
 
     # ---------------- 磁盘健康 ----------------
     "读硬盘自带的 SMART：温度 / 通电时间 / 磨损 / 错误计数":
@@ -351,7 +326,6 @@ TR = {
     "系统工作集已交还": "System working sets released",
     "系统待机缓存已清空": "Standby list cleared",
     "系统待机缓存未清空（需管理员）": "Standby list not cleared (needs admin)",
-    "文件缓存已刷新": "File cache flushed",
     "系统文件缓存已裁剪": "System file cache trimmed",
     "卷缓存已刷新": "Volume caches flushed",
     "注册表缓存已刷新": "Registry cache flushed",
@@ -698,8 +672,6 @@ TR = {
     "%s · 剩 %s (%d%%)": "%s · %s free (%d%%)",
     "收成屏幕右下角的小窗 / 再展开成完整界面":
         "Collapse to a corner window / expand back to full view",
-    "交还各进程的工作集并清空系统待机缓存，不关闭任何程序":
-        "Return each process's working set and purge the standby cache; no app is closed",
     "交还进程工作集并裁剪系统缓存，不关闭任何程序":
         "Return process working sets and trim system caches; no app is closed",
     "可释放": "Reclaimable",
@@ -786,18 +758,6 @@ TR = {
         "<br>In-use files are skipped automatically.",
     "<b style='color:%s;font-size:16px'>已释放 %s</b><br><br>清理文件 %s 个%s":
         "<b style='color:%s;font-size:16px'>Freed %s</b><br><br>Cleaned %s files%s",
-    "将逐进程交还工作集，并做系统级工作集回收、裁剪文件缓存、"
-    "刷新卷缓存与修改页、清空待机列表、刷新注册表缓存并合并内存列表，"
-    "把能还的缓存一次还干净。<br><br>"
-    "当前占用 <b>%d%%</b>，可用 <b>%s</b> / 共 %s。<br><br>"
-    "<span style='color:%s'>不会关闭任何程序、不会丢失数据；"
-    "代价是清理后首次打开某些程序会稍慢一点，系统会自己重新缓存。</span>":
-        "Returns each process's working set and performs system-wide working-set purge, "
-        "trims the file cache, flushes volume caches and modified pages, clears the standby list, "
-        "flushes the registry cache and combines memory lists.<br><br>"
-        "Current usage <b>%d%%</b>, <b>%s</b> free of %s."
-        "<br><br><span style='color:%s'>No app is closed and no data is lost; "
-        "the first launch of some apps may be slightly slower while Windows re-caches.</span>",
     "<b style='color:%s;font-size:16px'>释放 %s</b><br><br>内存占用 %d%% → <b>%d%%</b>，"
     "可用 %s<br><br><span style='color:%s'>%s</span>":
         "<b style='color:%s;font-size:16px'>Released %s</b><br><br>Memory usage %d%% → <b>%d%%</b>, "
@@ -825,9 +785,6 @@ TR = {
         "removing them may lose rollback to the old OS or search acceleration.</span>",
     "<br><br><span style='color:%s'>当前非管理员权限，系统目录会被跳过。</span>":
         "<br><br><span style='color:%s'>Not running as admin — system folders will be skipped.</span>",
-    "<br><br><span style='color:%s'>当前非管理员权限，系统待机缓存部分会被跳过（仍可释放各进程的内存）。</span>":
-        "<br><br><span style='color:%s'>Not running as admin — the standby-cache step is skipped "
-        "(per-process memory is still released).</span>",
     "<br><br><span style='color:%s'>其中 <b>%d 组</b>分布在多个不同位置（例如不同整合包各自的 mods），"
     "内容一样但可能各有各的用处，删错会让某个整合包缺模组。</span>":
         "<br><br><span style='color:%s'><b>%d groups</b> span multiple locations "
@@ -963,7 +920,6 @@ TR = {
     "清空系统待机缓存…": "Purging standby cache…",
     "刷新注册表缓存…": "Flushing registry cache…",
     "合并内存列表…": "Combining memory lists…",
-    "刷新系统文件缓存…": "Refreshing file cache…",
     "Dism 启动失败：%s": "Dism failed to start: %s",
     "回收": "Reclaimable",
     "chkdsk 启动失败：%s": "chkdsk failed to start: %s",

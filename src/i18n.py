@@ -11,7 +11,6 @@
 """
 
 import re
-import sys
 
 LANG = "zh"
 LABELS = {"zh": "中", "en": "EN"}

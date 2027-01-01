@@ -23,10 +23,9 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
                              QLabel, QPushButton, QFrame, QStackedWidget, QTableWidget,
                              QTableWidgetItem, QHeaderView, QAbstractItemView, QProgressBar,
                              QCheckBox, QMessageBox, QTreeWidget, QTreeWidgetItem,
-                             QScrollArea, QSizePolicy, QButtonGroup, QTextBrowser,
-                             QSystemTrayIcon, QMenu, QAction, QGridLayout, QSpacerItem,
-                             QLayout, QDialog, QToolTip, QGraphicsOpacityEffect,
-                             QStyle, QProxyStyle, QStyleFactory,
+                             QScrollArea, QSizePolicy, QTextBrowser,
+                             QMenu, QGridLayout, QLayout, QDialog, QToolTip,
+                             QGraphicsOpacityEffect, QStyle, QProxyStyle, QStyleFactory,
                              QSpinBox, QKeySequenceEdit)
 
 import engine
@@ -541,10 +540,6 @@ def _mixc(a, b, t):
 def grad_light(col, k=126):
     """同色系浅一档：渐变上沿用它，字看起来像从上方打了光。"""
     return QColor(col).lighter(k)
-
-
-def grad_deep(col, k=112):
-    return QColor(col).darker(k)
 
 
 def chunk_qss(col, radius=5, h=8):
@@ -1135,10 +1130,6 @@ class GradLabel(QLabel):
         al = (self.alignment() & (Qt.AlignLeft | Qt.AlignRight | Qt.AlignHCenter |
                                   Qt.AlignTop | Qt.AlignBottom | Qt.AlignVCenter))
         p.drawText(r, int(al) | int(Qt.TextSingleLine), txt)
-
-
-def elide_text(fm, text, width):
-    return fm.elidedText(text or "", Qt.ElideRight, max(10, int(width)))
 
 
 class ElideLabel(QLabel):
@@ -2743,74 +2734,6 @@ class ToolWorker(QThread):
         self.done.emit(r)
 
 
-class PartStrip(QWidget):
-    """一条一条的硬盘：每块盘的分区按容量比例画出来，直观看到空间怎么分的。"""
-
-    ROW = 30
-    GAP = 6
-    LBL = 74
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._rows = []
-        self.setMinimumHeight(self.ROW)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-    def set_rows(self, rows):
-        self._rows = list(rows or [])
-        disks = self._disks()
-        self.setFixedHeight(max(1, len(disks)) * (self.ROW + self.GAP) + 2)
-
-    def _disks(self):
-        out = []
-        for r in self._rows:
-            while len(out) <= r["disk"]:
-                out.append([])
-            out[r["disk"]].append(r)
-        return out
-
-    def paintEvent(self, ev):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing, True)
-        p.setRenderHint(QPainter.TextAntialiasing, True)
-        disks = self._disks()
-        if not disks:
-            return
-        f = QFont(self.font())
-        f.setPixelSize(10)
-        for di, parts in enumerate(disks):
-            y = di * (self.ROW + self.GAP)
-            p.setFont(f)
-            p.setPen(QColor(C_MUT))
-            p.drawText(QRectF(0, y, self.LBL - 8, self.ROW),
-                       Qt.AlignVCenter | Qt.AlignLeft, "磁盘 %d" % (di + 1))
-            total = sum(max(1, r["size"]) for r in parts) or 1
-            x = float(self.LBL)
-            w_all = max(10.0, self.width() - self.LBL - 2)
-            for r in parts:
-                w = w_all * max(1, r["size"]) / total
-                if w < 1.2:
-                    w = 1.2
-                letter = (r["letter"] or "").strip("\x00")
-                if letter:
-                    col = QColor("#3E76E8")
-                elif (r["type"] or "") == "Reserved":
-                    col = QColor("#2C3542")
-                elif (r["type"] or "") == "System":
-                    col = QColor("#4A5B70")
-                else:
-                    col = QColor("#3A3345")
-                seg = QRectF(x, y + 6, max(1.0, w - 2), self.ROW - 12)
-                p.setPen(Qt.NoPen)
-                p.setBrush(col)
-                p.drawRoundedRect(seg, 4, 4)
-                if letter and seg.width() > 20:
-                    p.setPen(QColor("#FFFFFF"))
-                    p.drawText(seg, Qt.AlignCenter, letter)
-                x += w
-        p.end()
-
-
 class DiskHealthCard(Card):
     """一块物理盘的健康卡片：温度、通电时间、磨损、错误计数 + 综合评分 + 分区列表。"""
 
@@ -2942,45 +2865,6 @@ class DiskHealthCard(Card):
             score -= 40
             why.append("系统报告这块盘状态异常")
         return max(0, min(100, score)), "；".join(why)
-
-
-class TextDialog(RoundedDialog):
-    """输入一行文字的小对话框（改卷标 / 改盘符用，不用系统的输入框）。"""
-
-    def __init__(self, parent, title, tip, default="", max_len=64):
-        super().__init__(parent)
-        self.setFixedWidth(392)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 16, 20, 16)
-        lay.setSpacing(10)
-        t = QLabel(title)
-        t.setStyleSheet("font-size:14px;font-weight:600;")
-        lay.addWidget(t)
-        d = QLabel(tip)
-        d.setObjectName("dim")
-        d.setWordWrap(True)
-        lay.addWidget(d)
-        from PyQt5.QtWidgets import QLineEdit
-        self.edit = QLineEdit(default)
-        self.edit.setMaxLength(max_len)
-        self.edit.setFixedHeight(32)
-        lay.addWidget(self.edit)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        cancel = QPushButton("取消")
-        cancel.setFixedWidth(72)
-        cancel.clicked.connect(self.reject)
-        ok = QPushButton("确定")
-        ok.setObjectName("primary")
-        ok.setFixedWidth(72)
-        ok.clicked.connect(self.accept)
-        row.addWidget(cancel)
-        row.addWidget(ok)
-        lay.addLayout(row)
-        self.edit.selectAll()
-
-    def value(self):
-        return self.edit.text()
 
 
 class MemCleanDialog(RoundedDialog):

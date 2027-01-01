@@ -20,10 +20,9 @@ import os
 import re
 import stat
 import sys
-import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional
+from typing import List
 
 KB = 1024
 MB = 1024 * KB
@@ -63,13 +62,6 @@ def fmt_size(n) -> str:
 
 def fmt_num(n) -> str:
     return format(int(n), ",")
-
-
-def is_win7() -> bool:
-    try:
-        return sys.getwindowsversion().major == 6 and sys.getwindowsversion().minor == 1
-    except Exception:
-        return False
 
 
 class Throttle:
@@ -2748,49 +2740,6 @@ def dism_analyze(on_line=None, should_stop=None):
     except Exception:
         pass
     return freed, p.returncode
-
-
-def set_volume_label(letter, label):
-    """改卷标（不需要格式化，只改名字）。"""
-    ok = ctypes.windll.kernel32.SetVolumeLabelW("%s:\\" % letter, label)
-    return bool(ok)
-
-
-def set_drive_letter(old, new):
-    """改盘符：走 mountvol / PowerShell Set-Partition。"""
-    out = _ps("Set-Partition -DriveLetter %s -NewDriveLetter %s -ErrorAction Stop; 'OK'"
-              % (old, new), 40)
-    return "OK" in out
-
-
-def chkdsk_scan(letter, on_line=None):
-    """只读检查文件系统（/scan，不改任何东西）。"""
-    import subprocess
-    cb = on_line or (lambda s: None)
-    try:
-        p = subprocess.Popen(["chkdsk.exe", "%s:" % letter, "/scan"],
-                             creationflags=CREATE_NO_WINDOW,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    except Exception as e:
-        cb("chkdsk 启动失败：%s" % e)
-        return -1
-    buf = b""
-    while True:
-        chunk = p.stdout.read(512)
-        if not chunk:
-            break
-        buf += chunk
-        while b"\n" in buf:
-            j = buf.find(b"\n")
-            s = buf[:j].decode("mbcs", "replace").strip()
-            buf = buf[j + 1:]
-            if s:
-                cb(s)
-    try:
-        p.wait(timeout=5)
-    except Exception:
-        pass
-    return p.returncode
 
 
 def defrag_analyze(letter, timeout=240):
