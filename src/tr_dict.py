@@ -973,15 +973,19 @@ TR = {
         "Cleans silently in the background when a condition is met; at least 30 seconds between runs.",
     "全局快捷键": "Global hotkey",
     "清理内存：": "Clean memory:",
-    "勾选后可在任何窗口按下组合键清理内存":
-        "When enabled, press the shortcut in any window to clean memory",
     "立即清理…": "Clean now…",
     "可用 %s / 共 %s": "%s available / %s total",
-    "快捷键格式无效，请使用 Ctrl / Alt / Shift + 字母、数字或 F1–F24":
-        "Invalid hotkey. Use Ctrl / Alt / Shift + a letter, digit or F1–F24",
+    "点击快捷键按钮后按下按键或组合键；Esc 取消，Enter 或点击空白处确认。":
+        "Click the hotkey button, then press any key or combination; Esc cancels, Enter or clicking elsewhere confirms.",
+    "按下新的按键或组合键；Esc 取消，Enter 或点击空白处确认。":
+        "Press a new key or combination; Esc cancels, Enter or clicking elsewhere confirms.",
+    "请按快捷键…": "Press hotkey…",
+    "重置": "Reset",
+    "点击后按下新的快捷键": "Click, then press a new hotkey",
+    "恢复默认快捷键 Ctrl + F1": "Restore default hotkey Ctrl + F1",
     "快捷键无效": "Invalid hotkey",
-    "请使用 Ctrl / Alt / Shift + 字母、数字或 F1–F24。":
-        "Use Ctrl / Alt / Shift + a letter, digit or F1–F24.",
+    "这个按键不支持作为全局快捷键，请换一个。":
+        "This key cannot be used as a global hotkey. Please choose another.",
     "全局快捷键已启用：%s": "Global hotkey enabled: %s",
     "快捷键注册失败，可能被其他程序占用":
         "Failed to register the hotkey; it may be used by another app",

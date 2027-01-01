@@ -15,7 +15,7 @@ import ctypes
 
 from PyQt5.QtCore import (Qt, QThread, pyqtSignal, QSize, QTimer, QPropertyAnimation,
                           QEasingCurve, QRectF, QRect, QPoint, QPointF, QVariantAnimation,
-                          QUrl)
+                          QUrl, QEvent)
 from PyQt5.QtGui import (QColor, QFont, QIcon, QPixmap, QPainter, QPen, QBrush,
                          QFontDatabase, QFontMetrics, QPainterPath, QPalette,
                          QLinearGradient, QRadialGradient, QGuiApplication,
@@ -27,7 +27,7 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
                              QScrollArea, QSizePolicy, QTextBrowser,
                              QMenu, QGridLayout, QLayout, QDialog, QToolTip,
                              QGraphicsOpacityEffect, QStyle, QProxyStyle, QStyleFactory,
-                             QSpinBox, QKeySequenceEdit)
+                             QSpinBox)
 
 import engine
 import i18n
@@ -129,11 +129,14 @@ QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                      stop:0 #6FA8FF, stop:1 #7E7BFF); border-radius: 5px; }
 
 QCheckBox { color: %(dim)s; font-size: 12px; spacing: 8px; }
-QSpinBox, QKeySequenceEdit { background: #111821; border: 1px solid #2A3542; border-radius: 8px;
-                             padding: 3px 8px; color: %(fg)s; font-size: 12px; min-height: 24px; }
-QSpinBox:focus, QKeySequenceEdit:focus { border-color: %(acc)s; }
+QSpinBox { background: #111821; border: 1px solid #2A3542; border-radius: 8px;
+           padding: 3px 8px; color: %(fg)s; font-size: 12px; min-height: 24px; }
+QSpinBox:focus { border-color: %(acc)s; }
 QSpinBox::up-button, QSpinBox::down-button { width: 16px; background: #1B2430; border: none; }
 QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: #253244; }
+QPushButton#keybtn { background: #111821; border: 1px solid #2A3542; border-radius: 8px;
+                     padding: 3px 10px; color: %(fg)s; font-size: 12px; min-height: 24px; }
+QPushButton#keybtn:hover { border-color: %(acc)s; }
 
 
 QScrollBar:vertical { background: transparent; width: 11px; margin: 0; }
@@ -246,11 +249,13 @@ def parse_hotkey(qs):
                 int(Qt.Key_Up): 0x26,
                 int(Qt.Key_Right): 0x27,
                 int(Qt.Key_Down): 0x28,
+                int(Qt.Key_Tab): 0x09,
+                int(Qt.Key_Backspace): 0x08,
+                int(Qt.Key_Pause): 0x13,
+                int(Qt.Key_Print): 0x2C,
             }
             vk = special.get(key, 0)
         if not vk:
-            return None
-        if not mods and not (0x70 <= vk <= 0x87):
             return None
         return (mods | MOD_NOREPEAT), vk
     except Exception:
@@ -4216,20 +4221,26 @@ class MainWindow(QMainWindow):
         hl.addWidget(ht)
 
         hrow = QHBoxLayout()
-        hrow.setSpacing(10)
+        hrow.setSpacing(8)
         self.mm_hotkey_cb = QCheckBox("清理内存：")
         hrow.addWidget(self.mm_hotkey_cb)
         hrow.addStretch(1)
-        self.mm_hotkey_edit = QKeySequenceEdit(QKeySequence("Ctrl+F1"))
-        try:
-            self.mm_hotkey_edit.setMaximumSequenceLength(1)
-        except Exception:
-            pass
-        self.mm_hotkey_edit.setFixedWidth(150)
-        hrow.addWidget(self.mm_hotkey_edit)
+        self.mm_hotkey_btn = QPushButton("Ctrl + F1")
+        self.mm_hotkey_btn.setObjectName("keybtn")
+        self.mm_hotkey_btn.setCursor(Qt.PointingHandCursor)
+        self.mm_hotkey_btn.setMinimumWidth(132)
+        self.mm_hotkey_btn.setToolTip("点击后按下新的快捷键")
+        self.mm_hotkey_btn.clicked.connect(self._begin_hotkey_capture)
+        hrow.addWidget(self.mm_hotkey_btn)
+        self.mm_hotkey_reset = QPushButton("重置")
+        self.mm_hotkey_reset.setObjectName("keybtn")
+        self.mm_hotkey_reset.setCursor(Qt.PointingHandCursor)
+        self.mm_hotkey_reset.setToolTip("恢复默认快捷键 Ctrl + F1")
+        self.mm_hotkey_reset.clicked.connect(self._reset_hotkey)
+        hrow.addWidget(self.mm_hotkey_reset)
         hl.addLayout(hrow)
 
-        self.mm_hotkey_hint = QLabel("勾选后可在任何窗口按下组合键清理内存")
+        self.mm_hotkey_hint = QLabel("点击快捷键按钮后按下按键或组合键；Esc 取消，Enter 或点击空白处确认。")
         self.mm_hotkey_hint.setObjectName("dim")
         self.mm_hotkey_hint.setWordWrap(True)
         hl.addWidget(self.mm_hotkey_hint)
@@ -4258,18 +4269,18 @@ class MainWindow(QMainWindow):
         self.mm_auto_interval_spin.setValue(int(cfg.get("auto_interval_min", 15)))
         self.mm_auto_interval_spin.blockSignals(False)
         self.mm_hotkey_cb.setChecked(bool(cfg.get("hotkey_on", False)))
-        self.mm_hotkey_edit.blockSignals(True)
-        self.mm_hotkey_edit.setKeySequence(QKeySequence(str(cfg.get("hotkey", "Ctrl+F1"))))
-        self.mm_hotkey_edit.blockSignals(False)
         for wd in (self.mm_auto_pct_cb, self.mm_auto_interval_cb, self.mm_hotkey_cb):
             wd.blockSignals(False)
+        self._hotkey_capturing = False
+        self._hotkey_pending = None
+        self._hotkey_old = str(cfg.get("hotkey", "Ctrl+F1"))
+        self._update_hotkey_btn_text()
 
         self.mm_auto_pct_cb.toggled.connect(self._on_mem_cfg_changed)
         self.mm_auto_pct_spin.valueChanged.connect(self._on_mem_cfg_changed)
         self.mm_auto_interval_cb.toggled.connect(self._on_mem_cfg_changed)
         self.mm_auto_interval_spin.valueChanged.connect(self._on_mem_cfg_changed)
         self.mm_hotkey_cb.toggled.connect(self._on_hotkey_changed)
-        self.mm_hotkey_edit.editingFinished.connect(self._on_hotkey_changed)
 
         self._refresh_mem_page()
         QTimer.singleShot(0, lambda: self._apply_hotkey_registration(False))
@@ -4327,11 +4338,138 @@ class MainWindow(QMainWindow):
     def _on_hotkey_changed(self, *args):
         try:
             self._mem_cfg["hotkey_on"] = bool(self.mm_hotkey_cb.isChecked())
-            self._mem_cfg["hotkey"] = self.mm_hotkey_edit.keySequence().toString()
             self._save_mem_cfg()
         except Exception:
             pass
         self._apply_hotkey_registration(True)
+
+    @staticmethod
+    def _format_hotkey(s):
+        return (s or "").replace("+", " + ")
+
+    def _update_hotkey_btn_text(self, text=None):
+        try:
+            if text is None:
+                text = str(self._mem_cfg.get("hotkey", "Ctrl+F1"))
+            self.mm_hotkey_btn.setText(self._format_hotkey(text))
+        except Exception:
+            pass
+
+    def _hotkey_capture_cleanup(self):
+        self._hotkey_capturing = False
+        self._hotkey_pending = None
+        try:
+            app = QApplication.instance()
+            if app is not None:
+                app.removeEventFilter(self)
+        except Exception:
+            pass
+        try:
+            self.mm_hotkey_btn.setStyleSheet("")
+        except Exception:
+            pass
+
+    def _begin_hotkey_capture(self, *args):
+        if getattr(self, "_hotkey_capturing", False):
+            return
+        self._hotkey_capturing = True
+        self._hotkey_pending = None
+        self._hotkey_old = str(self._mem_cfg.get("hotkey", "Ctrl+F1"))
+        try:
+            self.mm_hotkey_btn.setText("请按快捷键…")
+            self.mm_hotkey_btn.setStyleSheet(
+                "QPushButton#keybtn { border: 1px solid %s; background: #16233A; }" % C_ACC)
+            self.mm_hotkey_hint.setText("按下新的按键或组合键；Esc 取消，Enter 或点击空白处确认。")
+            self.mm_hotkey_btn.setFocus(Qt.OtherFocusReason)
+            app = QApplication.instance()
+            if app is not None:
+                app.installEventFilter(self)
+        except Exception:
+            self._finish_hotkey_capture(False)
+
+    def _finish_hotkey_capture(self, confirm):
+        if not getattr(self, "_hotkey_capturing", False):
+            return
+        pending = self._hotkey_pending
+        old = self._hotkey_old
+        self._hotkey_capture_cleanup()
+        new = pending if (confirm and pending) else None
+        if new and new != old:
+            self._mem_cfg["hotkey"] = new
+            self._save_mem_cfg()
+            if self._mem_cfg.get("hotkey_on"):
+                if not self._apply_hotkey_registration(True):
+                    self._mem_cfg["hotkey"] = old
+                    self._set_hotkey_checked(True)
+                    self._apply_hotkey_registration(False)
+            else:
+                self._apply_hotkey_registration(False)
+        else:
+            self._apply_hotkey_registration(False)
+        self._update_hotkey_btn_text()
+
+    def _reset_hotkey(self, *args):
+        if getattr(self, "_hotkey_capturing", False):
+            self._hotkey_capture_cleanup()
+        old = str(self._mem_cfg.get("hotkey", "Ctrl+F1"))
+        was_on = bool(self._mem_cfg.get("hotkey_on"))
+        self._mem_cfg["hotkey"] = "Ctrl+F1"
+        self._save_mem_cfg()
+        self._update_hotkey_btn_text()
+        if was_on and old != "Ctrl+F1" and not self._apply_hotkey_registration(True):
+            self._mem_cfg["hotkey"] = old
+            self._set_hotkey_checked(True)
+            self._apply_hotkey_registration(False)
+            self._update_hotkey_btn_text()
+            return
+        self._apply_hotkey_registration(True)
+
+    def eventFilter(self, obj, ev):
+        if not getattr(self, "_hotkey_capturing", False):
+            return super().eventFilter(obj, ev)
+        et = ev.type()
+        if et == QEvent.KeyPress:
+            key = int(ev.key())
+            if key == int(Qt.Key_Escape):
+                self._finish_hotkey_capture(False)
+                return True
+            if key in (int(Qt.Key_Return), int(Qt.Key_Enter)):
+                self._finish_hotkey_capture(True)
+                return True
+            if key in (int(Qt.Key_Control), int(Qt.Key_Shift), int(Qt.Key_Alt),
+                       int(Qt.Key_Meta), int(Qt.Key_AltGr),
+                       int(Qt.Key_Super_L), int(Qt.Key_Super_R),
+                       int(Qt.Key_Hyper_L), int(Qt.Key_Hyper_R)):
+                return True
+            mods = int(ev.modifiers()) & (int(Qt.ShiftModifier) | int(Qt.ControlModifier)
+                                          | int(Qt.AltModifier) | int(Qt.MetaModifier))
+            qs = QKeySequence(mods | key)
+            if qs.isEmpty() or parse_hotkey(qs) is None:
+                try:
+                    self.mm_hotkey_hint.setText("这个按键不支持作为全局快捷键，请换一个。")
+                except Exception:
+                    pass
+                return True
+            self._hotkey_pending = qs.toString()
+            try:
+                self.mm_hotkey_btn.setText(self._format_hotkey(self._hotkey_pending))
+                self.mm_hotkey_hint.setText("按下新的按键或组合键；Esc 取消，Enter 或点击空白处确认。")
+            except Exception:
+                pass
+            return True
+        if et == QEvent.KeyRelease:
+            return True
+        if et == QEvent.MouseButtonPress:
+            if obj is self.mm_hotkey_btn:
+                return True
+            if obj is self.mm_hotkey_reset:
+                return False
+            self._finish_hotkey_capture(True)
+            return False
+        if et == QEvent.WindowDeactivate and obj is self:
+            self._finish_hotkey_capture(True)
+            return False
+        return super().eventFilter(obj, ev)
 
     def _unregister_hotkey(self):
         if getattr(self, "_hotkey_registered", False):
@@ -4357,7 +4495,7 @@ class MainWindow(QMainWindow):
         self._unregister_hotkey()
         if not self._mem_cfg.get("hotkey_on"):
             try:
-                self.mm_hotkey_hint.setText("勾选后可在任何窗口按下组合键清理内存")
+                self.mm_hotkey_hint.setText("点击快捷键按钮后按下按键或组合键；Esc 取消，Enter 或点击空白处确认。")
             except Exception:
                 pass
             return True
@@ -4365,12 +4503,12 @@ class MainWindow(QMainWindow):
         parsed = parse_hotkey(qs)
         if not parsed:
             try:
-                self.mm_hotkey_hint.setText("快捷键格式无效，请使用 Ctrl / Alt / Shift + 字母、数字或 F1–F24")
+                self.mm_hotkey_hint.setText("这个按键不支持作为全局快捷键，请换一个。")
             except Exception:
                 pass
             self._set_hotkey_checked(False)
             if show_error:
-                QMessageBox.warning(self, "快捷键无效", "请使用 Ctrl / Alt / Shift + 字母、数字或 F1–F24。")
+                QMessageBox.warning(self, "快捷键无效", "这个按键不支持作为全局快捷键，请换一个。")
             return False
         mods, vk = parsed
         ok = False
@@ -4384,7 +4522,7 @@ class MainWindow(QMainWindow):
         if ok:
             self._hotkey_registered = True
             try:
-                self.mm_hotkey_hint.setText("全局快捷键已启用：%s" % qs.toString())
+                self.mm_hotkey_hint.setText("全局快捷键已启用：%s" % self._format_hotkey(qs.toString()))
             except Exception:
                 pass
             return True
@@ -4494,6 +4632,8 @@ class MainWindow(QMainWindow):
         return super().nativeEvent(eventType, message)
 
     def closeEvent(self, ev):
+        if getattr(self, "_hotkey_capturing", False):
+            self._hotkey_capture_cleanup()
         self._unregister_hotkey()
         self._save_mem_cfg()
         super().closeEvent(ev)
